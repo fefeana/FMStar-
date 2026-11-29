@@ -1,25 +1,27 @@
 services:
   - type: web
-    name: fmstar-backend-v2
+    name: fmstar-backend
     runtime: python
     plan: free
-    buildCommand: pip install -r requirements.txt
-    startCommand: python server_3000.py
-    healthCheckPath: "/"
+
+    # شيلنا كلمة backend/ عشان الملف موجود في الرئيسية
+    buildCommand: |
+      pip install -r requirements.txt
+
+    # شغلنا الملف من الرئيسية
+    startCommand: |
+      uvicorn fmstar_cloud:app --host 0.0.0.0 --port $PORT
+
     envVars:
       - key: PYTHON_VERSION
-        value: 3.10
-      - key: MCP_ENABLED
-        value: "true"
-      - key: MCP_EAGLE_SUPERSTARS
-        value: "true"
-      - key: MCP_SERVER_URL
-        sync: false
+        value: 3.11
       - key: SECRET_KEY
-        sync: false
-      - key: FMSTAR_SECRET_KEY
-        sync: false
-      - key: OMNIROUTE_API_KEY
-        sync: false
+        value: fmstar_studio_secure_2026_xY7!zA
       - key: OMNIROUTE_BASE_URL
+        value: https://cloud.omniroute.online/v1
+      - key: OMNIROUTE_API_KEY
+        value: sk-omniroute-free-key
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: MINIMAX_API_KEY
         sync: false
