@@ -228,6 +228,124 @@ class FMStarStudioTests(unittest.TestCase):
             mock_srv.shutdown()
             mock_srv.server_close()
 
+    def test_bridge_status_and_audit_endpoints(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/api/v1/bridge/status")
+        resp = conn.getresponse()
+        status_data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(status_data.get("status"), "ok")
+        self.assertEqual(status_data["bridge"]["providers"], ["gemini", "chatgpt", "claude"])
+
+        conn2 = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn2.request("GET", "/api/v1/bridge/audit")
+        resp2 = conn2.getresponse()
+        audit_data = json.loads(resp2.read().decode("utf-8"))
+        conn2.close()
+        self.assertEqual(resp2.status, 200)
+        self.assertTrue(audit_data.get("ok"))
+        self.assertEqual(audit_data["syntax"].get("server_3000.py"), "ok")
+        self.assertEqual(audit_data["syntax"].get("backend/server_3000.py"), "ok")
+
+    def test_bridge_run_all_agents_resilient_fallback(self):
+        for agent in ("auto", "claude", "gemini", "chatgpt"):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request(
+                "POST",
+                "/api/v1/bridge/run",
+                body=json.dumps({"prompt": "اختبار جسر الوكلاء", "agent": agent}),
+                headers={"Content-Type": "application/json"},
+            )
+            resp = conn.getresponse()
+            data = json.loads(resp.read().decode("utf-8"))
+            conn.close()
+            self.assertEqual(resp.status, 200)
+            self.assertTrue(data.get("ok"))
+            self.assertTrue(data.get("degraded"))
+            self.assertEqual(data.get("provider"), "studio-local")
+            self.assertEqual(data.get("agent"), agent)
+
+    def test_malformed_json_and_path_traversal_hardening(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request(
+            "POST",
+            "/api/v1/bridge/run",
+            body=b"{not-valid-json",
+            headers={"Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        err_data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 400)
+        self.assertFalse(err_data.get("ok"))
+
+        import io
+        import zipfile
+        conn2 = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn2.request(
+            "POST",
+            "/api/creations/batch-download",
+            body=json.dumps(["../../etc/passwd"]),
+            headers={"Content-Type": "application/json"},
+        )
+        resp2 = conn2.getresponse()
+        zip_bytes = resp2.read()
+        conn2.close()
+        self.assertEqual(resp2.status, 200)
+        with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+            names = zf.namelist()
+            self.assertEqual(names, ["passwd"])
+            content = zf.read("passwd").decode("utf-8", errors="ignore")
+            self.assertIn("Archived", content)
+            self.assertNotIn("root:x:0:0", content)
+
+        conn3 = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn3.request(
+            "POST",
+            "/api/creations/export-pdf",
+            body=json.dumps({"title": "Test PDF", "text": "Hello FMStar Studio"}),
+            headers={"Content-Type": "application/json"},
+        )
+        resp3 = conn3.getresponse()
+        pdf_bytes = resp3.read()
+        conn3.close()
+        self.assertEqual(resp3.status, 200)
+        self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4"))
+        self.assertTrue(pdf_bytes.endswith(b"%%EOF"))
+
+    def test_ai_bridge_cli_direct_invocation(self):
+        proc = subprocess.run(
+            [sys.executable, "scripts/ai_bridge.py", "--health"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(proc.returncode, 0)
+        health = json.loads(proc.stdout)
+        self.assertEqual(health.get("status"), "ok")
+        self.assertEqual(health.get("mode"), "cli-anything-free-bridge")
+
+        proc_run = subprocess.run(
+            [sys.executable, "scripts/ai_bridge.py", "--run", "مقطع قصير", "--agent", "claude"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(proc_run.returncode, 0)
+        run_out = json.loads(proc_run.stdout)
+        self.assertTrue(run_out.get("ok"))
+        self.assertEqual(run_out.get("agent"), "claude")
+
+    def test_index_has_agent_selector_and_no_double_bind(self):
+        with open("index.html", "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("fmstar-agent-select", html)
+        self.assertIn("/api/v1/bridge/run", html)
+        self.assertIn('btn.id === "generateBtn"', html)
+        self.assertIn("!data.degraded", html)
+
 
 if __name__ == "__main__":
     unittest.main()
+

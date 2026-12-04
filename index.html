@@ -370,7 +370,8 @@
                     body: JSON.stringify({
                         tool: selectedTool,
                         dialect: selectedDialect,
-                        prompt: promptText
+                        prompt: promptText,
+                        agent: (document.getElementById('fmstar-agent-select')?.value || 'auto')
                     })
                 });
 
@@ -504,7 +505,9 @@
         try {
           const baseUrl = typeof window.fmstarApiUrl === "function" ? window.fmstarApiUrl(ep) : ep;
           const data = await fetchWithSelfHeal(baseUrl, reqPayload, 1, options.timeoutMs || 20000);
-          setCache(cacheKey, data);
+          if (data && data.ok !== false && !data.degraded) {
+            setCache(cacheKey, data);
+          }
           recordTelemetry("success", { endpoint: ep });
           return data;
         } catch (err) {
@@ -617,6 +620,13 @@
 
     dock.innerHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="fmstar-agent-select" aria-label="اختيار الوكيل"
+          style="padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:#090b12;color:#e2e8f0;font-size:12px;">
+          <option value="auto">CLI-Anything (تلقائي)</option>
+          <option value="claude">Claude</option>
+          <option value="gemini">Gemini</option>
+          <option value="chatgpt">ChatGPT</option>
+        </select>
         <input id="fmstar-live-prompt" type="text" placeholder="اكتبي فكرة قصيدة أو أغنية أو مقطع للمعاينة السريعة..."
           style="flex:1;min-width:190px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:#090b12;color:#fff;font-size:13px;" />
         <button id="fmstar-live-gen-btn" type="button"
@@ -668,14 +678,16 @@
       });
     }
 
+    const agentEl = document.getElementById("fmstar-agent-select");
     if (genBtn) {
       genBtn.addEventListener("click", async () => {
         const promptVal = (inputEl && inputEl.value ? inputEl.value : "").trim() || "مقطع شعري قصير عن الإبداع والضوء";
+        const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
         if (typeof window.fmstarGenerateAndPreview === "function") {
           await window.fmstarGenerateAndPreview(
-            { prompt: promptVal },
+            { prompt: promptVal, agent: agentVal },
             {
-              endpoints: ["/api/v1/studio/generate", "/api/v1/audio/architect", "/api/fmstar/generate", "/api/generate"],
+              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
               previewSelector: "#fmstar-live-preview",
               downloadSelector: "#fmstar-live-dl-btn"
             }
@@ -718,7 +730,7 @@
   window.fmstarBindAllStudioButtons = function() {
     const buttons = Array.from(document.querySelectorAll("button, [role='button']"));
     buttons.forEach((btn) => {
-      if (btn.id === "fmstar-live-gen-btn" || btn.id === "fmstar-live-dl-btn") return;
+      if (btn.id === "fmstar-live-gen-btn" || btn.id === "fmstar-live-dl-btn" || btn.id === "generateBtn") return;
       if (btn.dataset.fmstarBound === "1") return;
       const label = (btn.innerText || btn.textContent || "").trim();
       const isGenerateBtn = /(توليد|إنشاء|generate|معاينة|preview|شعر|أغنية|audio|song|poem)/i.test(label);
@@ -727,12 +739,14 @@
       btn.dataset.fmstarBound = "1";
       btn.addEventListener("click", async () => {
         const inputEl = document.getElementById("fmstar-live-prompt");
+        const agentEl = document.getElementById("fmstar-agent-select");
         const promptText = (inputEl && inputEl.value ? inputEl.value : "").trim() || label || "توليد إبداعي في FMStar AI Studio";
+        const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
         if (typeof window.fmstarGenerateAndPreview === "function") {
           await window.fmstarGenerateAndPreview(
-            { prompt: promptText, action: label },
+            { prompt: promptText, action: label, agent: agentVal },
             {
-              endpoints: ["/api/v1/studio/generate", "/api/v1/audio/architect", "/api/fmstar/generate", "/api/generate"],
+              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
               previewSelector: "#fmstar-live-preview",
               downloadSelector: "#fmstar-live-dl-btn"
             }

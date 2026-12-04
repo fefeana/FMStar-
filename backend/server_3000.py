@@ -13,6 +13,17 @@ import threading
 import html
 import re
 import secrets
+import sys
+
+try:
+    _FILE_DIR = os.path.dirname(os.path.abspath(__file__))
+    _PARENT_DIR = os.path.dirname(_FILE_DIR)
+    for _p in (_FILE_DIR, _PARENT_DIR):
+        if _p not in sys.path:
+            sys.path.insert(0, _p)
+    from scripts import ai_bridge as _ai_bridge
+except Exception:
+    _ai_bridge = None
 
 # --- FMSTAR CORS HELPER ---
 ALLOWED_ORIGINS = {
@@ -120,13 +131,26 @@ def _build_omniroute_candidates(base_url: str):
             seen.append(c)
     return seen
 
-def _omniroute_chat(prompt_text, system_text="You are FMStar AI Studio creative assistant."):
+def _omniroute_chat(
+    prompt_text,
+    system_text="You are FMStar AI Studio creative assistant.",
+    agent="auto",
+    mode="studio",
+):
+    if _ai_bridge is not None:
+        return _ai_bridge.run_bridge(
+            prompt_text=prompt_text,
+            agent=agent,
+            mode=mode,
+            system_text=system_text,
+        )
+
     base_url = (os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip("/")
     omni_key = (os.getenv("OMNIROUTE_API_KEY") or "").strip()
     gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     model_name = (os.getenv("OMNIROUTE_MODEL") or "gemini-2.5-flash").strip()
 
-    omniroute_error = ""
+    diagnostics = []
     if base_url and omni_key:
         payload = json.dumps({
             "model": model_name,
@@ -159,22 +183,19 @@ def _omniroute_chat(prompt_text, system_text="You are FMStar AI Studio creative 
                     if not text:
                         text = raw.get("output") or raw.get("optimized_prompt") or raw.get("text") or ""
                     if text:
-                        return {"ok": True, "provider": "omniroute", "model": raw.get("model", model_name), "preview": text}
-                    omniroute_error = "OmniRoute returned empty response content"
+                        return {"ok": True, "provider": "omniroute", "agent": agent, "model": raw.get("model", model_name), "preview": text}
+                    diagnostics.append("OmniRoute returned empty response content")
                     break
             except urllib.error.HTTPError as he:
                 parsed_ep = urllib.parse.urlparse(endpoint)
                 safe_ep = f"{parsed_ep.scheme}://{parsed_ep.netloc}{parsed_ep.path}"
-                omniroute_error = f"OmniRoute request failed at {safe_ep}: HTTP Error {he.code}: {he.reason}"
+                diagnostics.append(f"OmniRoute {safe_ep}: HTTP {he.code}")
                 if he.code == 404 and idx < len(candidates) - 1:
                     continue
                 break
             except Exception as exc:
-                omniroute_error = f"OmniRoute request failed: {exc}"
+                diagnostics.append(f"OmniRoute: {exc}")
                 break
-
-        if not gemini_key:
-            return {"ok": False, "provider": "omniroute", "error": omniroute_error}
 
     if gemini_key:
         gemini_endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(gemini_key)}"
@@ -194,43 +215,56 @@ def _omniroute_chat(prompt_text, system_text="You are FMStar AI Studio creative 
                 if candidates:
                     parts = (candidates[0].get("content") or {}).get("parts") or []
                     if parts and parts[0].get("text"):
-                        return {"ok": True, "provider": "gemini-direct", "model": "gemini-2.5-flash", "preview": parts[0]["text"].strip()}
+                        return {"ok": True, "provider": "gemini-direct", "agent": "gemini", "model": "gemini-2.5-flash", "preview": parts[0]["text"].strip()}
         except Exception as exc:
-            return {"ok": False, "provider": "gemini-direct", "error": f"Gemini request failed: {exc}"}
+            diagnostics.append(f"Gemini: {exc}")
 
     return {
         "ok": True,
+        "degraded": True,
         "provider": "studio-local",
+        "agent": agent,
         "preview": f"مسودة استوديو FMStar جاهزة للمعاينة:\n{prompt_text}",
-        "note": "اضبط OMNIROUTE_BASE_URL و OMNIROUTE_API_KEY (أو GEMINI_API_KEY) في بيئة السيرفر لتفعيل التوليد الخارجي المباشر."
+        "note": "اضبط OMNIROUTE_BASE_URL و OMNIROUTE_API_KEY (أو GEMINI_API_KEY) في بيئة السيرفر لتفعيل التوليد الخارجي المباشر.",
+        "diagnostics": diagnostics,
     }
 
 def handle_fmstar_v1_post(handler, parsed_path, body_data):
-    if parsed_path == "/api/v1/studio/generate":
+    if parsed_path in ("/api/v1/studio/generate", "/api/v1/bridge/run"):
         raw_prompt = body_data.get("prompt") or body_data.get("text") or body_data.get("topic") or ""
         prompt = sanitize_text_input(str(raw_prompt))[:4000]
         if not prompt:
             return 400, {"ok": False, "error": "prompt is required"}
+        agent = sanitize_text_input(str(body_data.get("agent") or "auto")).lower() or "auto"
+        mode = sanitize_text_input(str(body_data.get("mode") or body_data.get("tool") or "studio")) or "studio"
+        system_prompt = sanitize_text_input(str(body_data.get("system") or ""))[:1000] or "You are FMStar AI Studio creative assistant."
+
         task_id = str(uuid.uuid4())[:8]
         task_entry = {
             "id": task_id,
             "status": "running",
             "created_at": time.time(),
+            "agent": agent,
+            "mode": mode,
             "prompt": prompt
         }
         _store_task(task_id, task_entry)
-        result = _omniroute_chat(prompt)
+        result = _omniroute_chat(prompt, system_text=system_prompt, agent=agent, mode=mode)
         with _FMSTAR_TASKS_LOCK:
             task_entry["status"] = "completed" if result.get("ok") else "failed"
             task_entry["result"] = result
         return 200, {
             "ok": result.get("ok", True),
+            "degraded": bool(result.get("degraded", False)),
             "task_id": task_id,
             "status": task_entry["status"],
             "provider": result.get("provider"),
+            "agent": result.get("agent", agent),
+            "model": result.get("model", ""),
             "preview": result.get("preview", ""),
             "note": result.get("note", ""),
-            "error": result.get("error", "")
+            "error": result.get("error", ""),
+            "diagnostics": result.get("diagnostics", []),
         }
 
     if parsed_path == "/api/v1/tasks":
@@ -280,6 +314,30 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             return xff.split(",")[0].strip()
         return self.client_address[0] if self.client_address else "unknown"
 
+    def _safe_content_length(self, max_bytes: int = 1048576):
+        try:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+        except (TypeError, ValueError):
+            return None, "Invalid Content-Length header"
+        if length < 0 or length > max_bytes:
+            return None, "Payload too large"
+        return length, None
+
+    def _send_json(self, status_code: int, payload, strict_security: bool = False):
+        try:
+            raw_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status_code)
+            if strict_security:
+                self._apply_strict_security_headers()
+            else:
+                self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw_bytes)))
+            self.end_headers()
+            self.wfile.write(raw_bytes)
+        except (ConnectionResetError, BrokenPipeError):
+            pass
+
     def end_headers(self):
         headers_buf = getattr(self, '_headers_buffer', [])
         has_acao = any(b'access-control-allow-origin:' in h.lower() for h in headers_buf)
@@ -311,27 +369,15 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed_post_path = urllib.parse.urlparse(self.path).path
-        if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks"):
+        if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run"):
             try:
                 if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
-                    raw_bytes = json.dumps({"ok": False, "error": "Too Many Requests, please slow down."}, ensure_ascii=False).encode("utf-8")
-                    self.send_response(429)
-                    self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.send_header("Content-Length", str(len(raw_bytes)))
-                    self.end_headers()
-                    self.wfile.write(raw_bytes)
+                    self._send_json(429, {"ok": False, "error": "Too Many Requests, please slow down."})
                     return
 
-                content_length = int(self.headers.get("Content-Length", 0))
-                if content_length < 0 or content_length > 65536:
-                    raw_bytes = json.dumps({"ok": False, "error": "Payload too large"}, ensure_ascii=False).encode("utf-8")
-                    self.send_response(400)
-                    self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.send_header("Content-Length", str(len(raw_bytes)))
-                    self.end_headers()
-                    self.wfile.write(raw_bytes)
+                content_length, len_err = self._safe_content_length(max_bytes=262144)
+                if len_err:
+                    self._send_json(400, {"ok": False, "error": len_err})
                     return
 
                 raw_body = self.rfile.read(content_length) if content_length > 0 else b"{}"
@@ -372,8 +418,11 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
         if self.path.startswith('/internal/'):
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"status": "error", "message": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b""
                 req = urllib.request.Request(
                     f"http://127.0.0.1:8001{self.path}",
                     data=post_data,
@@ -397,19 +446,18 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(he.read())
             except Exception as e:
-                self.send_response(500)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode('utf-8'))
+                self._send_json(500, {"status": "error", "message": str(e)})
             return
 
         if self.path == '/generate':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"status": "error", "message": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
                 try:
-                    data = json.loads(post_data.decode('utf-8'))
+                    data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
                 except Exception:
                     data = {}
                 lyrics = data.get('text', '')
@@ -430,72 +478,61 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                     "audio_url": audio_url,
                     "lyrics": lyrics
                 }
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                self.end_headers()
-                self.wfile.write(json.dumps(res_data, ensure_ascii=False).encode('utf-8'))
+                self._send_json(200, res_data)
             except Exception as e:
-                self.send_response(500)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": "error", "message": str(e)}).encode('utf-8'))
+                self._send_json(500, {"status": "error", "message": str(e)})
             return
 
         if self.path == '/api/v1/audio/architect':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
-                req_data = json.loads(post_data.decode('utf-8'))
-                
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                req_data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
+
                 from fmstar_audio_architect import FMStarAudioArchitect
                 architect = FMStarAudioArchitect()
                 result = architect.process_song_architecture(
-                    lyrics_raw=req_data.get('lyrics', ''),
+                    lyrics_raw=req_data.get('lyrics', req_data.get('prompt', '')),
                     genre=req_data.get('genre', 'Euro-Disco / 80s Synth-Pop'),
                     bpm=int(req_data.get('bpm', 120)),
                     vocal_tone=req_data.get('vocal_tone', 'Romantic & Energetic')
                 )
-                
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps(result).encode('utf-8'))
+                self._send_json(200, result)
             except Exception as e:
-                self.send_response(500)
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+                self._send_json(500, {"error": str(e)})
             return
 
         if self.path == '/api/v1/ether/chat':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
-                req_data = json.loads(post_data.decode('utf-8'))
-                
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                req_data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
+
                 from fmstar_ether_voice import fmstar_ether_voice
                 user_id = req_data.get('user_id', 'default_user')
-                user_input = req_data.get('message', '')
+                user_input = req_data.get('message', req_data.get('prompt', ''))
                 history = req_data.get('history', [])
-                
+
                 reply = fmstar_ether_voice(user_id, user_input, history)
-                
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.end_headers()
-                self.wfile.write(json.dumps({"reply": reply, "user_id": user_id}, ensure_ascii=False).encode('utf-8'))
+                self._send_json(200, {"reply": reply, "user_id": user_id})
             except Exception as e:
-                self.send_response(500)
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+                self._send_json(500, {"error": str(e)})
             return
 
         if self.path == '/api/generate-ether':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
-                req_data = json.loads(post_data.decode('utf-8'))
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                req_data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
                 user_input = req_data.get('prompt', '')
 
                 self.send_response(200)
@@ -510,7 +547,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 for chunk in generate_stream_engine(user_input, intent):
                     self.wfile.write(chunk.encode('utf-8'))
                     self.wfile.flush()
-            except Exception as e:
+            except Exception:
                 pass
             return
 
@@ -519,22 +556,12 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 # 1. Rate Limiting (10 طلبات في الدقيقة لكل مستخدم)
                 client_ip = self._get_client_ip()
                 if not check_rate_limit(client_ip, limit=10, window_seconds=60):
-                    self.send_response(429)
-                    self._apply_strict_security_headers()
-                    self.send_header('Content-Type', 'application/json; charset=utf-8')
-                    self.end_headers()
-                    self.wfile.write(json.dumps({
-                        "error": "Too Many Requests, please slow down."
-                    }, ensure_ascii=False).encode('utf-8'))
+                    self._send_json(429, {"error": "Too Many Requests, please slow down."}, strict_security=True)
                     return
 
-                content_length = int(self.headers.get('Content-Length', 0))
-                if content_length <= 0 or content_length > 65536:
-                    self.send_response(400)
-                    self._apply_strict_security_headers()
-                    self.send_header('Content-Type', 'application/json; charset=utf-8')
-                    self.end_headers()
-                    self.wfile.write(json.dumps({"error": "Invalid input data"}).encode('utf-8'))
+                content_length, len_err = self._safe_content_length(max_bytes=65536)
+                if len_err or content_length <= 0:
+                    self._send_json(400, {"error": len_err or "Invalid input data"}, strict_security=True)
                     return
 
                 post_data = self.rfile.read(content_length)
@@ -549,6 +576,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 tool = ''
                 dialect = ''
                 prompt = ''
+                agent = 'auto'
                 gender = 'male'
 
                 if 'application/json' in content_type:
@@ -563,17 +591,14 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                         occasion = sanitize_text_input(req.get('occasion', ''))
                         style = sanitize_text_input(req.get('style', ''))
                         details = sanitize_text_input(req.get('details', ''))
+                        agent = (sanitize_text_input(req.get('agent', 'auto')) or 'auto').lower()
                         gender = sanitize_text_input(req.get('gender', 'male')) or 'male'
                     except Exception:
-                        self.send_response(400)
-                        self._apply_strict_security_headers()
-                        self.send_header('Content-Type', 'application/json; charset=utf-8')
-                        self.end_headers()
-                        self.wfile.write(json.dumps({"error": "Invalid input data"}).encode('utf-8'))
+                        self._send_json(400, {"error": "Invalid input data"}, strict_security=True)
                         return
                 else:
                     raw_text = post_data.decode('utf-8', errors='ignore')
-                    for field in ['name', 'occasion', 'style', 'details', 'text', 'mode', 'tool', 'dialect', 'prompt']:
+                    for field in ['name', 'occasion', 'style', 'details', 'text', 'mode', 'tool', 'dialect', 'prompt', 'agent']:
                         pattern = f'name="{field}"\r\n\r\n'
                         if pattern in raw_text:
                             val = sanitize_text_input(raw_text.split(pattern)[1].split('\r\n')[0].strip())
@@ -586,6 +611,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                             elif field == 'tool': tool = val
                             elif field == 'dialect': dialect = val
                             elif field == 'prompt': prompt = val
+                            elif field == 'agent': agent = (val or 'auto').lower()
 
                 # إصدار كوكي جلسة محمي بمعايير صارمة
                 cookie_header = self.headers.get('Cookie', '')
@@ -595,30 +621,35 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
                 if prompt or (tool and not name and not mode):
                     if not prompt:
-                        self.send_response(400)
-                        self._apply_strict_security_headers()
-                        self.send_header('Content-Type', 'application/json; charset=utf-8')
-                        self.end_headers()
-                        self.wfile.write(json.dumps({"error": "Invalid input data"}).encode('utf-8'))
+                        self._send_json(400, {"error": "Invalid input data"}, strict_security=True)
                         return
 
                     safe_tool = tool or 'أغنية / قصيدة'
                     safe_dialect = dialect or 'سينمائي، ليلي'
-                    generated_text = (
-                        f"✨ [تم التوليد بنجاح عبر استوديو FMStar | {safe_tool}]:\n"
-                        f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                        f"🎙️ الفكرة: {prompt}\n\n"
-                        f"يا هاجس الشعر هات القاف من بدري\n"
-                        f"واسجِ المعاني على أوتار ألحاني\n"
-                        f"في ليلةٍ يزهر الإحساس في صدري\n"
-                        f"ويغرد الصوت في أثيرٍ وأوزانِ\n"
-                        f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                        f"🎛️ التأثيرات والنمط: {safe_dialect}\n"
-                        f"🛡️ محمي عبر Omni-Root v4.2"
+                    bridge_res = _omniroute_chat(
+                        f"الأداة: {safe_tool}\nالنمط: {safe_dialect}\nالفكرة: {prompt}",
+                        system_text="أنت مساعد إبداعي في استوديو FMStar لتأليف الشعر والأغاني والأفكار الفنية بالعربية بإيجاز وجودة عالية.",
+                        agent=agent,
+                        mode=safe_tool,
                     )
+                    if bridge_res.get("ok") and not bridge_res.get("degraded") and bridge_res.get("preview"):
+                        generated_text = bridge_res["preview"]
+                    else:
+                        generated_text = (
+                            f"✨ [تم التوليد بنجاح عبر استوديو FMStar | {safe_tool}]:\n"
+                            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+                            f"🎙️ الفكرة: {prompt}\n\n"
+                            f"يا هاجس الشعر هات القاف من بدري\n"
+                            f"واسجِ المعاني على أوتار ألحاني\n"
+                            f"في ليلةٍ يزهر الإحساس في صدري\n"
+                            f"ويغرد الصوت في أثيرٍ وأوزانِ\n"
+                            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+                            f"🎛️ التأثيرات والنمط: {safe_dialect}\n"
+                            f"🛡️ محمي عبر CLI-Anything Bridge"
+                        )
                     res_data = {
                         "status": "success",
-                        "engine": "Omni-Root v4.2",
+                        "engine": bridge_res.get("provider", "Omni-Root v4.2"),
                         "tool": safe_tool,
                         "dialect": safe_dialect,
                         "result": generated_text
@@ -686,53 +717,48 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
         if self.path == '/api/evaluate':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
-                req = json.loads(post_data.decode('utf-8'))
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                req = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
                 content = req.get('content', req.get('text', ''))
                 model = req.get('model', 'respan/span-01-lite')
 
                 from respan_evaluator import evaluate_response_respan
                 eval_result = evaluate_response_respan(content=content, model=model)
-
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                self.end_headers()
-                self.wfile.write(json.dumps(eval_result, ensure_ascii=False).encode('utf-8'))
+                self._send_json(200, eval_result)
             except Exception as e:
-                self.send_response(500)
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+                self._send_json(500, {"error": str(e)})
             return
 
         if self.path == '/api/v1/tracks':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
-                track_data = json.loads(post_data.decode('utf-8'))
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                track_data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
+                if not isinstance(track_data, dict):
+                    track_data = {}
                 track_data['id'] = str(int(time.time() * 1000))
                 track_data['created_at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-                
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps({
-                    "status": "success",
-                    "track": track_data
-                }).encode('utf-8'))
+                self._send_json(200, {"status": "success", "track": track_data})
             except Exception as e:
-                self.send_response(500)
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+                self._send_json(500, {"error": str(e)})
             return
 
         if self.path == '/api/fmstar/generate':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"status": "error", "error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
                 try:
-                    data = json.loads(post_data.decode('utf-8'))
+                    data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
                 except Exception:
                     data = {}
 
@@ -762,71 +788,92 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                     "timestamp": int(time.time()),
                     "share_data": share_data
                 }
-
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.end_headers()
-                self.wfile.write(json.dumps(response_data).encode('utf-8'))
+                self._send_json(200, response_data)
             except Exception as e:
-                try:
-                    self.send_response(500)
-                    self.end_headers()
-                except Exception:
-                    pass
+                self._send_json(500, {"status": "error", "error": str(e)})
             return
 
         if self.path == '/api/creations/export-pdf' or self.path == '/api/v1/creations/export-pdf':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
-                payload = json.loads(post_data.decode('utf-8')) if post_data else {}
-                
-                title = payload.get('title', 'إبداع فني - Gemini & Mira Studio')
-                creation_type = payload.get('type', 'شعر / موسيقى')
-                dialect = payload.get('dialect', 'فصيح حديث')
-                text_content = payload.get('text', 'نص الإبداع الشعري والفني')
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                try:
+                    payload = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
+                except Exception:
+                    self._send_json(400, {"error": "Invalid JSON body"})
+                    return
+                if not isinstance(payload, dict):
+                    payload = {}
+
+                def _pdf_safe(val: str) -> str:
+                    ascii_val = str(val).encode('ascii', 'replace').decode('ascii')
+                    return ascii_val.replace('\\', '\\\\').replace('(', '\\(').replace(')', '\\)')
+
+                title = payload.get('title', 'Creation Metadata - FMStar Studio')
+                creation_type = payload.get('type', 'poetry / music')
+                dialect = payload.get('dialect', 'modern')
+                text_content = payload.get('text', 'FMStar Studio creative output')
                 timestamp = payload.get('created_at', time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()))
-                author = payload.get('author', 'Mira Studio AI Architect')
-                
-                pdf_content = (
-                    f"%PDF-1.4\n"
-                    f"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
-                    f"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
-                    f"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
-                    f"4 0 obj\n<< /Length 380 >>\nstream\n"
+                author = payload.get('author', 'FMStar Studio AI Architect')
+
+                stream_body = (
                     f"BT\n"
-                    f"/F1 20 Tf\n50 780 Td\n(GEMINI & MIRA STUDIO - CREATION METADATA) Tj\n"
-                    f"/F1 12 Tf\n0 -30 Td\n(Title: {title.encode('ascii', 'replace').decode('ascii')}) Tj\n"
-                    f"0 -20 Td\n(Type: {creation_type.encode('ascii', 'replace').decode('ascii')}) Tj\n"
-                    f"0 -20 Td\n(Dialect / Style: {dialect.encode('ascii', 'replace').decode('ascii')}) Tj\n"
-                    f"0 -20 Td\n(Author / Engine: {author.encode('ascii', 'replace').decode('ascii')}) Tj\n"
-                    f"0 -20 Td\n(Date: {timestamp.encode('ascii', 'replace').decode('ascii')}) Tj\n"
+                    f"/F1 20 Tf\n50 780 Td\n(FMSTAR STUDIO - CREATION METADATA) Tj\n"
+                    f"/F1 12 Tf\n0 -30 Td\n(Title: {_pdf_safe(title)}) Tj\n"
+                    f"0 -20 Td\n(Type: {_pdf_safe(creation_type)}) Tj\n"
+                    f"0 -20 Td\n(Dialect / Style: {_pdf_safe(dialect)}) Tj\n"
+                    f"0 -20 Td\n(Author / Engine: {_pdf_safe(author)}) Tj\n"
+                    f"0 -20 Td\n(Date: {_pdf_safe(timestamp)}) Tj\n"
                     f"0 -35 Td\n(Content Summary:) Tj\n"
-                    f"/F1 10 Tf\n0 -20 Td\n({text_content[:200].encode('ascii', 'replace').decode('ascii')}) Tj\n"
+                    f"/F1 10 Tf\n0 -20 Td\n({_pdf_safe(text_content[:200])}) Tj\n"
                     f"ET\n"
-                    f"endstream\nendobj\n"
-                    f"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"
-                    f"xref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000244 00000 n \n0000000676 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n755\n%%EOF"
                 )
-                
-                pdf_bytes = pdf_content.encode('latin1')
+                stream_bytes = stream_body.encode('latin1', 'replace')
+                objs = [
+                    b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+                    b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+                    b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+                    f"4 0 obj\n<< /Length {len(stream_bytes)} >>\nstream\n".encode('latin1') + stream_bytes + b"endstream\nendobj\n",
+                    b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+                ]
+                pdf_buf = bytearray(b"%PDF-1.4\n")
+                offsets = []
+                for obj in objs:
+                    offsets.append(len(pdf_buf))
+                    pdf_buf.extend(obj)
+                xref_start = len(pdf_buf)
+                pdf_buf.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode('latin1'))
+                for off in offsets:
+                    pdf_buf.extend(f"{off:010d} 00000 n \n".encode('latin1'))
+                pdf_buf.extend(f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF".encode('latin1'))
+                pdf_bytes = bytes(pdf_buf)
+
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/pdf')
+                self.send_header('Content-Length', str(len(pdf_bytes)))
                 self.send_header('Content-Disposition', 'attachment; filename="creation_metadata.pdf"')
                 self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
                 self.end_headers()
                 self.wfile.write(pdf_bytes)
             except Exception as e:
-                self.send_response(500)
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+                self._send_json(500, {"error": str(e)})
             return
 
         if self.path in ('/api/creations/batch-download', '/api/v1/creations/batch-download', '/api/creations/download-zip'):
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
-                req_data = json.loads(post_data.decode('utf-8')) if post_data else []
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"[]"
+                try:
+                    req_data = json.loads(post_data.decode('utf-8')) if post_data.strip() else []
+                except Exception:
+                    self._send_json(400, {"error": "Invalid JSON body"})
+                    return
                 if isinstance(req_data, dict):
                     file_list = req_data.get('file_paths', [])
                 elif isinstance(req_data, list):
@@ -838,8 +885,10 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
                     for item in file_list:
                         fname = os.path.basename(str(item))
+                        if not fname or fname in (".", ".."):
+                            continue
                         found = False
-                        for candidate_path in [item, os.path.join("public", fname), os.path.join("static", fname), fname]:
+                        for candidate_path in [os.path.join("public", fname), os.path.join("static", fname), os.path.join("outputs", fname)]:
                             if os.path.exists(candidate_path) and os.path.isfile(candidate_path):
                                 zf.write(candidate_path, arcname=fname)
                                 found = True
@@ -852,33 +901,36 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/zip')
+                self.send_header('Content-Length', str(len(zip_bytes)))
                 self.send_header('Content-Disposition', 'attachment; filename="Gemini_Mira_Creations.zip"')
                 self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
                 self.end_headers()
                 self.wfile.write(zip_bytes)
             except Exception as e:
-                self.send_response(500)
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+                self._send_json(500, {"error": str(e)})
             return
 
         if self.path == '/api/v1/share':
             try:
-                content_length = int(self.headers.get('Content-Length', 0))
-                post_data = self.rfile.read(content_length)
-                req_data = json.loads(post_data.decode('utf-8'))
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                try:
+                    req_data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
+                except Exception:
+                    self._send_json(400, {"error": "Invalid JSON body"})
+                    return
+                if not isinstance(req_data, dict):
+                    req_data = {}
                 title = req_data.get('title', 'إبداع صوت الأثير الجديد')
                 audio_url = req_data.get('audio_url', 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4')
-                
+
                 share_res = generate_shareable_creation(title, audio_url)
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.end_headers()
-                self.wfile.write(json.dumps(share_res, ensure_ascii=False).encode('utf-8'))
+                self._send_json(200, share_res)
             except Exception as e:
-                self.send_response(500)
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+                self._send_json(500, {"error": str(e)})
             return
 
         try:
@@ -944,19 +996,29 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 return
 
             # Health check endpoints
-            if path_only in ('/health', '/api/v1/health'):
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                self.end_headers()
-                self.wfile.write(json.dumps({
+            if path_only in ('/health', '/api/v1/health', '/api/v1/bridge/status'):
+                bridge_info = _ai_bridge.health_status() if _ai_bridge else {"status": "ok", "mode": "fallback"}
+                if path_only == '/api/v1/bridge/status':
+                    self._send_json(200, {
+                        "status": "ok",
+                        "mcp": get_mcp_config(),
+                        "bridge": bridge_info,
+                    })
+                    return
+                self._send_json(200, {
                     "status": "ok",
                     "mcp": get_mcp_config(),
+                    "bridge": bridge_info,
                     "service": "fmstar-backend-v2",
                     "engine": "FMStar Hybrid Gateway",
                     "omniroute_configured": bool((os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROUTE_API_KEY") or "").strip()),
                     "gemini_configured": bool((os.getenv("GEMINI_API_KEY") or "").strip())
-                }).encode('utf-8'))
+                })
+                return
+
+            if path_only == '/api/v1/bridge/audit':
+                audit_payload = _ai_bridge.audit_project() if _ai_bridge else {"ok": False, "error": "bridge unavailable"}
+                self._send_json(200, audit_payload)
                 return
 
             if path_only == '/api/v1/tasks':
@@ -999,24 +1061,18 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                         self.wfile.write(resp_data)
                         return
                 except Exception as e:
-                    self.send_response(502)
-                    self.end_headers()
-                    self.wfile.write(json.dumps({"error": f"AI service unavailable: {e}"}).encode('utf-8'))
+                    self._send_json(502, {"error": f"AI service unavailable: {e}"})
                     return
 
             if path_only == '/api/v1/config/status':
                 kimi_key = os.getenv("KIMI_API_KEY", "")
                 bridge_url = os.getenv("LTX_BRIDGE_URL", "http://localhost:8001")
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json')
-                self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                self.end_headers()
-                self.wfile.write(json.dumps({
+                self._send_json(200, {
                     "kimi_configured": bool(kimi_key),
                     "bridge_url": bridge_url,
                     "status": "online",
                     "database": bool(os.getenv("SUPABASE_DB_URL"))
-                }).encode('utf-8'))
+                })
                 return
 
             # LTX-2.5 Ultra-Fast Streaming Endpoint (/generate-stream & /api/v1/generate-stream)
