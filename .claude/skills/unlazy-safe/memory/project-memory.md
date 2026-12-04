@@ -52,3 +52,7 @@
 ## ربط الوكلاء المتعددين (Claude + Gemini + ChatGPT)
 - التوجيه: الاعتماد على جسر `scripts/ai_bridge.py` و`scripts/cli_anything_bridge.sh` (`CLI-Anything` / `OmniRoute` / مفاتيح البيئة / السقوط المرن `studio-local`) للربط المجاني المباشر دون إيقاف الخادم عند غياب مفاتيح API الخارجية أو أدوات CLI داخل المشروع.
 - التحسينات والإصلاحات المنفذة (`2026-12-03`): ربط `/api/v1/bridge/run` و`/api/v1/bridge/status` و`/api/v1/bridge/audit` في `server_3000.py` ومزامنتها مع `backend/server_3000.py`، وإضافة محدد الوكيل `#fmstar-agent-select` في `index.html` مع منع الازدواج على `#generateBtn` ومنع تخزين الاستجابات المتدهورة في الكاش، وإغلاق ثغرة Path Traversal في `/api/creations/batch-download` وتحصين `Content-Length` وحساب إزاحات `export-pdf` ديناميكياً.
+
+## اعتماد اسم المستودع الصافي (2026-12-04)
+- المستودع: `fefeana/FMStar-`.
+
