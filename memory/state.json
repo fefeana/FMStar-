@@ -1,0 +1,13 @@
+{
+  "updated_at": "2026-12-05T20:02:02Z",
+  "commit": "fde2046",
+  "note": "Initial auto-memory setup",
+  "providers": {
+    "supabase": false,
+    "firebase": false,
+    "gemini": false,
+    "claude": false,
+    "chatgpt": false,
+    "omniroute": false
+  }
+}

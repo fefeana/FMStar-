@@ -1,0 +1,81 @@
+name: FMStar Auto Memory & Cloud Sync
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "ملاحظة تحديث للذاكرة"
+        required: false
+        default: "تحديث تلقائي عبر FMStar Auto Workflow"
+  schedule:
+    - cron: "0 */6 * * *"
+concurrency:
+  group: fmstar-auto-memory
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  sync-memory:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run CLI-Anything / Cloud Memory Bridge (Auto)
+        env:
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_NOTE: ${{ github.event.inputs.note || 'Auto sync from main' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLAUDE_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OMNIROUTE_BASE_URL: ${{ secrets.OMNIROUTE_BASE_URL }}
+          OMNIROUTE_API_KEY: ${{ secrets.OMNIROUTE_API_KEY }}
+        run: |
+          set -e
+          mkdir -p memory
+          if command -v cli-anything >/dev/null 2>&1; then
+            cli-anything memory sync --note "$RUN_NOTE" || true
+          fi
+          if [ -f "scripts/cli_anything_bridge.py" ]; then
+            python3 scripts/cli_anything_bridge.py --note "$RUN_NOTE" --commit "$COMMIT_SHA"
+          fi
+          PAYLOAD=$(jq -nc --arg id "latest" --arg commit "$COMMIT_SHA" --arg note "$RUN_NOTE" --arg updated_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{id:$id,commit:$commit,note:$note,updated_at:$updated_at}')
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
+            curl -sS -X POST "${SUPABASE_URL%/}/rest/v1/fmstar_memory" \
+              -H "apikey: ${SUPABASE_KEY}" \
+              -H "Authorization: Bearer ${SUPABASE_KEY}" \
+              -H "Content-Type: application/json" \
+              -H "Prefer: resolution=merge-duplicates" \
+              -d "$PAYLOAD" || echo "ℹ️ Supabase sync skipped/check table"
+          fi
+          if [ -n "$FIREBASE_DB_URL" ]; then
+            curl -sS -X PATCH "${FIREBASE_DB_URL%/}/fmstar_memory.json" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD" || echo "ℹ️ Firebase sync skipped/check rules"
+          fi
+      - name: Auto Commit & Push Memory Update
+        run: |
+          git config user.name "FMStar Auto Bot"
+          git config user.email "fmstar-auto@users.noreply.github.com"
+          if [ -n "$(git status --porcelain memory/FMSTAR_UNIFIED_MEMORY.md memory/state.json)" ]; then
+            git add memory/FMSTAR_UNIFIED_MEMORY.md memory/state.json
+            git commit -m "chore(memory): auto sync unified cloud memory [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "✅ الذاكرة محدّثة بالفعل ولا تحتاج لكوميت جديد."
+          fi

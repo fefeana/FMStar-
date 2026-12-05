@@ -345,7 +345,39 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertIn('btn.id === "generateBtn"', html)
         self.assertIn("!data.degraded", html)
 
+    def test_cli_anything_auto_memory_bridge_and_workflow(self):
+        import tempfile
+        with open(".github/workflows/fmstar-auto-memory.yml", "r", encoding="utf-8") as wf:
+            yml_text = wf.read()
+        self.assertIn("concurrency:", yml_text)
+        self.assertNotIn("\t", yml_text)
+        self.assertIn('node-version: "22"', yml_text)
+        self.assertIn("[skip ci]", yml_text)
+
+        script_path = os.path.abspath("scripts/cli_anything_bridge.py")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            proc = subprocess.run(
+                [sys.executable, script_path, "--note", "اختبار الذاكرة السحابية", "--commit", "abc1234"],
+                cwd=tmpdir,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0)
+            state_path = os.path.join(tmpdir, "memory", "state.json")
+            md_path = os.path.join(tmpdir, "memory", "FMSTAR_UNIFIED_MEMORY.md")
+            self.assertTrue(os.path.isfile(state_path))
+            self.assertTrue(os.path.isfile(md_path))
+            with open(state_path, "r", encoding="utf-8") as sf:
+                state_data = json.load(sf)
+            self.assertEqual(state_data.get("commit"), "abc1234")
+            self.assertEqual(state_data.get("note"), "اختبار الذاكرة السحابية")
+            with open(md_path, "r", encoding="utf-8") as mf:
+                md_text = mf.read()
+            self.assertIn("اختبار الذاكرة السحابية", md_text)
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
