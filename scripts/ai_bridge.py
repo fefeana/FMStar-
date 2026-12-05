@@ -129,8 +129,8 @@ def _try_omniroute(prompt_text: str, agent: str = "auto", system_text: str = "",
     model_name = (os.getenv("OMNIROUTE_MODEL") or AGENT_MODELS.get(agent, "gemini-2.5-flash")).strip()
 
     urls_to_try = []
-    if env_url and omni_key:
-        urls_to_try.append((env_url, omni_key, "omniroute"))
+    if env_url and (omni_key or env_url == DEFAULT_OMNIROUTE_LOCAL):
+        urls_to_try.append((env_url, omni_key or "cli-anything-local", "omniroute" if omni_key else "omniroute-local"))
     if DEFAULT_OMNIROUTE_LOCAL and DEFAULT_OMNIROUTE_LOCAL != env_url:
         urls_to_try.append((DEFAULT_OMNIROUTE_LOCAL, omni_key or "cli-anything-local", "omniroute-local"))
 

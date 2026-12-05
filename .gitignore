@@ -26,5 +26,5 @@ build/
 app/build/
 .build-outputs/
 node_modules/
-gradle/
+gradle/wrapper/
 gradlew
