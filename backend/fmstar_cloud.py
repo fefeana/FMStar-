@@ -2,11 +2,13 @@ import os
 import secrets
 from fastapi import FastAPI, Security, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.security.api_key import APIKeyHeader
 from pydantic import BaseModel
 import uvicorn # ضفنا مكتبة uvicorn عشان التشغيل
 
 app = FastAPI(title="FMStar Cloud Agent Server", version="2.0.0")
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 app.add_middleware(
     CORSMiddleware,

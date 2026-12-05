@@ -376,8 +376,22 @@ class FMStarStudioTests(unittest.TestCase):
                 md_text = mf.read()
             self.assertIn("اختبار الذاكرة السحابية", md_text)
 
+    def test_gzip_compression_on_large_json_response(self):
+        import gzip
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request("GET", "/api/v1/bridge/audit", headers={"Accept-Encoding": "gzip"})
+        resp = conn.getresponse()
+        raw = resp.read()
+        content_enc = resp.getheader("Content-Encoding")
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(content_enc, "gzip")
+        data = json.loads(gzip.decompress(raw).decode("utf-8"))
+        self.assertTrue(data.get("ok"))
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
 

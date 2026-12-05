@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException, Security, Depends, Request, status, Header
 from fastapi.security.api_key import APIKeyHeader
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 import requests
@@ -16,6 +17,7 @@ def sanitize_prompt(user_input: str) -> str:
 
 
 app = FastAPI(title="FMStar AI Engine v1.7", version="1.7.0")
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 # 🛡️ إعداد CORS (السماح لموقعك وبيئة التطوير فقط)
 allowed_origins = ["https://fefeana.github.io", "http://localhost:3000"]

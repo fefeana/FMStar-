@@ -14,6 +14,7 @@ import html
 import re
 import secrets
 import sys
+import gzip
 
 try:
     _FILE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -326,15 +327,21 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
     def _send_json(self, status_code: int, payload, strict_security: bool = False):
         try:
             raw_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            accept_enc = (self.headers.get("Accept-Encoding") or "").lower()
+            use_gzip = "gzip" in accept_enc and len(raw_bytes) >= 500
+            out_bytes = gzip.compress(raw_bytes) if use_gzip else raw_bytes
             self.send_response(status_code)
             if strict_security:
                 self._apply_strict_security_headers()
             else:
                 self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
             self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(raw_bytes)))
+            if use_gzip:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(out_bytes)))
             self.end_headers()
-            self.wfile.write(raw_bytes)
+            self.wfile.write(out_bytes)
         except (ConnectionResetError, BrokenPipeError):
             pass
 

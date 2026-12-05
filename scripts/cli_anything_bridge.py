@@ -35,7 +35,7 @@ def sync_memory(note: str = "", commit: str = "") -> dict:
         "providers": providers,
     }
     (out_dir / "state.json").write_text(
-        json.dumps(state, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(state, ensure_ascii=False, separators=(",", ":")) + "\n",
         encoding="utf-8",
     )
 
