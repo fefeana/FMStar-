@@ -1047,6 +1047,11 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(200, audit_payload)
                 return
 
+            if path_only == '/api/agent/status':
+                task = query_params.get("task", ["pqc-status"])[0]
+                self._send_json(200, handle_agent_status_payload(task=task))
+                return
+
             if path_only == '/api/v1/tasks':
                 task_id = query_params.get("task_id", [""])[0].strip()
                 with _FMSTAR_TASKS_LOCK:
@@ -1272,6 +1277,23 @@ def get_pqc_summary() -> dict:
             },
             "notes": f"PQC module fallback: {exc}",
         }
+
+
+# FMSTAR_AGENT_UNIFIED_STATUS
+def handle_agent_status_payload(task: str = "pqc-status") -> dict:
+    """Return unified status for mobile agent chat, CLI-Anything, and PQC."""
+    import shutil
+    cli_info = {}
+    if "get_cli_anything_status" in globals():
+        cli_info = get_cli_anything_status(task=task)
+    pqc_info = get_pqc_summary() if "get_pqc_summary" in globals() else {}
+    return {
+        "ok": True,
+        "repo": os.environ.get("FMSTAR_REPO", "fefeana/FMStar-"),
+        "claude_cli_available": bool(shutil.which("claude")),
+        "cli_anything": cli_info,
+        "pqc": pqc_info,
+    }
 
 
 if __name__ == '__main__':
