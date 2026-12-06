@@ -1242,7 +1242,36 @@ def handle_agent_chat_payload(payload: dict) -> dict:
         "claude_cli_available": bool(shutil.which("claude")),
         "received_prompt": prompt,
         "pqc_suite": ["ML-KEM", "ML-DSA", "SLH-DSA"],
+        "pqc": get_pqc_summary(),
     }
+
+
+# FMSTAR_PQC_AGENT_INTEGRATION
+def get_pqc_summary() -> dict:
+    """Safely return PQC algorithm status (ML-KEM, ML-DSA, SLH-DSA)."""
+    try:
+        from pqc_crypto import inspect_pqc_capabilities, DEFAULT_ALGORITHMS
+        st = inspect_pqc_capabilities()
+        return {
+            "oqs_available": st.oqs_available,
+            "algorithms": DEFAULT_ALGORITHMS,
+            "detected": {
+                "ml_kem": st.supported_kem,
+                "ml_dsa": st.supported_ml_dsa,
+                "slh_dsa": st.supported_slh_dsa,
+            },
+            "notes": st.notes,
+        }
+    except Exception as exc:
+        return {
+            "oqs_available": False,
+            "algorithms": {
+                "ml_kem": ["ML-KEM-768"],
+                "ml_dsa": ["ML-DSA-65"],
+                "slh_dsa": ["SLH-DSA-SHA2-128s"],
+            },
+            "notes": f"PQC module fallback: {exc}",
+        }
 
 
 if __name__ == '__main__':

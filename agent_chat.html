@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FMStar — Claude Agent Server</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0c0e16; color: #f3f4f8; margin: 0; padding: 16px; }
+    .box { max-width: 720px; margin: 0 auto; background: #151926; border: 1px solid #293047; border-radius: 14px; padding: 16px; }
+    h1 { font-size: 18px; margin: 0 0 12px; color: #e8b84b; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    input, textarea, button { font-family: inherit; border-radius: 10px; border: 1px solid #303956; padding: 10px; }
+    input, textarea { width: 100%; box-sizing: border-box; background: #0e121c; color: #fff; }
+    button { background: #6d28d9; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button.sec { background: #232a3e; }
+    pre { background: #090c13; padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 13px; min-height: 120px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>واجهة محادثة Claude Agent — FMStar</h1>
+    <div class="row">
+      <button class="sec" onclick="setCmd('status')">فحص الحالة</button>
+      <button class="sec" onclick="setCmd('pqc-status')">حالة PQC</button>
+      <button class="sec" onclick="setCmd('list-files')">قراءة الملفات</button>
+    </div>
+    <textarea id="prompt" rows="3" placeholder="اكتب أمرك هنا من الهاتف..."></textarea>
+    <div class="row" style="margin-top:10px;">
+      <button onclick="sendCmd()">إرسال للسيرفر</button>
+    </div>
+    <pre id="out">بانتظار إرسال أمر...</pre>
+  </div>
+  <script>
+    function setCmd(t) { document.getElementById("prompt").value = t; }
+    async function sendCmd() {
+      const prompt = document.getElementById("prompt").value.trim();
+      const out = document.getElementById("out");
+      if (!prompt) return;
+      out.textContent = "جاري الإرسال...";
+      try {
+        const res = await fetch("/api/agent/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt })
+        });
+        const data = await res.json();
+        out.textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        out.textContent = "تعذر الاتصال بالسيرفر: " + e.message;
+      }
+    }
+  </script>
+</body>
+</html>
