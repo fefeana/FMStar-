@@ -83,6 +83,16 @@
   </div>
 
   <script>
+    let activeCliAgent = "gemini";
+
+    function selectCliAgent(agentId) {
+      activeCliAgent = agentId;
+      document.querySelectorAll("[data-cli-agent]").forEach((btn) => {
+        const isActive = btn.getAttribute("data-cli-agent") === agentId;
+        btn.style.background = isActive ? "#6A0DAD" : "#2b1055";
+      });
+    }
+
     async function sendBuild() {
       const out = document.getElementById("out");
       const actor = document.getElementById("actor").value.trim() || "FMStar";
@@ -93,7 +103,7 @@
         const res = await fetch("/api/agent/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ actor, prompt })
+          body: JSON.stringify({ actor, agent: activeCliAgent, prompt })
         });
         const data = await res.json();
         out.textContent = JSON.stringify(data, null, 2);
@@ -102,5 +112,18 @@
       }
     }
   </script>
+
+<!-- CLI-Anything Bridge Controls (Gemini · ChatGPT · Claude Code) -->
+<section id="cli-anything-bridge" style="max-width:680px;margin:16px auto 0;padding:14px;border-radius:14px;background:rgba(106,13,173,0.16);border:1px solid rgba(255,215,0,0.35);color:#f8fafc;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+    <strong style="color:#FFD700;">CLI-Anything Bridge · Gemini / ChatGPT / Claude Code</strong>
+    <span style="font-size:12px;opacity:0.85;">OmniRoute + PQC + claude-mem</span>
+  </div>
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+    <button type="button" data-cli-agent="gemini" onclick="selectCliAgent('gemini')" style="padding:6px 12px;border-radius:8px;border:1px solid #FFD700;background:#6A0DAD;color:#fff;cursor:pointer;width:auto;margin-top:0;">Gemini</button>
+    <button type="button" data-cli-agent="chatgpt" onclick="selectCliAgent('chatgpt')" style="padding:6px 12px;border-radius:8px;border:1px solid #FFD700;background:#2b1055;color:#fff;cursor:pointer;width:auto;margin-top:0;">ChatGPT</button>
+    <button type="button" data-cli-agent="claude-code" onclick="selectCliAgent('claude-code')" style="padding:6px 12px;border-radius:8px;border:1px solid #FFD700;background:#2b1055;color:#fff;cursor:pointer;width:auto;margin-top:0;">Claude Code</button>
+  </div>
+</section>
 </body>
 </html>

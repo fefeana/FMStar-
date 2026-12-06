@@ -156,6 +156,21 @@ def compress_claude_mem(max_observations: int = 25) -> Dict[str, object]:
     }
 
 
+def record_claude_mem_observation(
+    category: str,
+    content: str,
+    actor: str = "FMStar",
+    tags: List[str] | None = None,
+) -> Dict[str, object]:
+    """Compatibility wrapper for CLI-Anything bridge observations."""
+    tag_prefix = f"[{'/'.join(tags)}] " if tags else ""
+    return record_mem_observation(
+        kind=category,
+        detail=f"{tag_prefix}{content}",
+        actor=actor,
+    )
+
+
 if __name__ == "__main__":
     mem = load_memory()
     print("memory_ready:", mem["memory_ready"], "| files_loaded:", mem["files_loaded"])

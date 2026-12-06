@@ -418,7 +418,14 @@ class FMStarStudioTests(unittest.TestCase):
                 self.assertEqual(compacted.get("removed_duplicates"), 1)
                 self.assertEqual(compacted.get("after_entries"), 2)
 
+                import cli_anything_bridge as cab
                 import server_3000
+                self.assertEqual(len(cab.list_cli_agents()), 3)
+                for ag in ("gemini", "chatgpt", "claude-code"):
+                    cli_out = server_3000.run_cli_anything_agent(ag, "بناء وتنسيق وحدة استوديو FMStar", actor="FMStar")
+                    self.assertTrue(cli_out.get("ok"))
+                    self.assertEqual(cli_out.get("mode"), "bridge_safe_ready")
+
                 pipe = server_3000.run_protected_agent_pipeline("verify pqc pipeline", actor="Tester")
                 self.assertTrue(pipe.get("ok"))
                 self.assertTrue(pipe.get("pqc_bundle", {}).get("verified"))

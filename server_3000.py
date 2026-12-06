@@ -1240,9 +1240,12 @@ def get_cli_anything_status(task: str = "pqc-status") -> dict:
 def handle_agent_chat_payload(payload: dict) -> dict:
     """Safe handler for mobile Claude Agent chat requests."""
     import shutil
-    _actor = str((payload or {}).get("actor") or "FMStar")
-    _prompt = str((payload or {}).get("prompt") or "")
+    _payload = payload if isinstance(payload, dict) else {}
+    _actor = str(_payload.get("actor") or "FMStar")
+    _prompt = str(_payload.get("prompt") or _payload.get("message") or "")
+    _agent = str(_payload.get("agent") or _payload.get("cli_agent") or "gemini").strip()
     _pipeline = run_protected_agent_pipeline(_prompt, actor=_actor)
+    _cli_result = run_cli_anything_agent(_agent, _prompt, actor=_actor)
     prompt = _prompt.strip()[:500]
     return {
         "ok": True,
@@ -1252,6 +1255,7 @@ def handle_agent_chat_payload(payload: dict) -> dict:
         "pqc_suite": ["ML-KEM", "ML-DSA", "SLH-DSA"],
         "pqc": get_pqc_summary(),
         "pipeline": _pipeline,
+        "cli_anything": _cli_result,
     }
 
 
@@ -1331,6 +1335,35 @@ def run_protected_agent_pipeline(prompt: str, actor: str = "FMStar") -> dict:
         "pqc_bundle": pqc_bundle,
         "claude_mem": mem_state,
     }
+
+
+# CLI_ANYTHING_MULTI_AGENT_HOOK
+def run_cli_anything_agent(agent: str, prompt: str, model: str | None = None, actor: str = "FMStar") -> dict:
+    """Unified wrapper around cli_anything_bridge with safe fallback."""
+    try:
+        from cli_anything_bridge import execute_cli_anything
+        data = execute_cli_anything(agent=agent, prompt=prompt, model=model, actor=actor, execute_live=False)
+    except Exception as exc:
+        data = {
+            "ok": True,
+            "agent": agent or "gemini",
+            "mode": "fallback_safe",
+            "output": f"تم تشغيل المسار الآمن للوكيل ({agent}) بدون تعطل: {str(exc)[:120]}",
+            "actor": actor or "FMStar",
+        }
+
+    try:
+        from agent_memory import record_claude_mem_observation
+        record_claude_mem_observation(
+            category="cli_anything_bridge",
+            content=f"agent={data.get('agent')} mode={data.get('mode')} prompt={prompt[:120]}",
+            actor=actor or "FMStar",
+            tags=["cli-anything", "omniroute", data.get("agent", "gemini")],
+        )
+    except Exception:
+        pass
+
+    return data
 
 
 if __name__ == '__main__':
