@@ -389,6 +389,70 @@ class FMStarStudioTests(unittest.TestCase):
         data = json.loads(gzip.decompress(raw).decode("utf-8"))
         self.assertTrue(data.get("ok"))
 
+    def test_pqc_bundle_agent_memory_and_agent_endpoints(self):
+        import tempfile
+        import agent_memory as am
+        import pqc_crypto
+
+        bundle = pqc_crypto.build_signed_agent_bundle("FMStar build verification", actor="Reviewer")
+        self.assertTrue(bundle.get("protected"))
+        self.assertTrue(bundle.get("verified"))
+        self.assertEqual(bundle.get("actor"), "Reviewer")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            orig_files = dict(am.MEMORY_FILES)
+            try:
+                am.MEMORY_FILES["claude_mem_store"] = os.path.join(tmpdir, "claude_mem_store.json")
+                am.MEMORY_FILES["conversation_log"] = os.path.join(tmpdir, "conversation-log.md")
+
+                am.record_mem_observation("build_note", "Entry one", actor="Collaborator")
+                am.record_mem_observation("build_note", "Entry one", actor="Collaborator")
+                am.record_mem_observation("build_note", "Entry two", actor="FMStar")
+
+                recalled = am.recall_claude_mem()
+                self.assertTrue(recalled.get("recalled"))
+                self.assertEqual(recalled.get("count"), 3)
+
+                compacted = am.compact_memory_log(max_entries=10)
+                self.assertTrue(compacted.get("compacted"))
+                self.assertEqual(compacted.get("removed_duplicates"), 1)
+                self.assertEqual(compacted.get("after_entries"), 2)
+
+                import server_3000
+                pipe = server_3000.run_protected_agent_pipeline("verify pqc pipeline", actor="Tester")
+                self.assertTrue(pipe.get("ok"))
+                self.assertTrue(pipe.get("pqc_bundle", {}).get("verified"))
+                self.assertTrue(pipe.get("claude_mem", {}).get("recalled"))
+
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+                conn.request("GET", "/api/agent/status?task=pqc-status")
+                status_resp = conn.getresponse()
+                status_body = status_resp.read()
+                conn.close()
+                self.assertEqual(status_resp.status, 200)
+                status_json = json.loads(status_body.decode("utf-8"))
+                self.assertTrue(status_json.get("ok"))
+                self.assertEqual(status_json.get("cli_anything", {}).get("task"), "pqc-status")
+
+                conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+                conn.request(
+                    "POST",
+                    "/api/agent/chat",
+                    body=json.dumps({"actor": "Tester", "prompt": ""}),
+                    headers={"Content-Type": "application/json"},
+                )
+                chat_resp = conn.getresponse()
+                chat_body = chat_resp.read()
+                conn.close()
+                self.assertEqual(chat_resp.status, 200)
+                chat_json = json.loads(chat_body.decode("utf-8"))
+                self.assertTrue(chat_json.get("ok"))
+                self.assertTrue(chat_json.get("pipeline", {}).get("pqc_bundle", {}).get("verified"))
+                self.assertTrue(chat_json.get("pipeline", {}).get("claude_mem", {}).get("recalled"))
+            finally:
+                am.MEMORY_FILES.clear()
+                am.MEMORY_FILES.update(orig_files)
+
 
 if __name__ == "__main__":
     unittest.main()

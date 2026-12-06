@@ -1240,7 +1240,10 @@ def get_cli_anything_status(task: str = "pqc-status") -> dict:
 def handle_agent_chat_payload(payload: dict) -> dict:
     """Safe handler for mobile Claude Agent chat requests."""
     import shutil
-    prompt = str((payload or {}).get("prompt", "")).strip()[:500]
+    _actor = str((payload or {}).get("actor") or "FMStar")
+    _prompt = str((payload or {}).get("prompt") or "")
+    _pipeline = run_protected_agent_pipeline(_prompt, actor=_actor)
+    prompt = _prompt.strip()[:500]
     return {
         "ok": True,
         "repo": os.environ.get("FMSTAR_REPO", "fefeana/FMStar-"),
@@ -1248,6 +1251,7 @@ def handle_agent_chat_payload(payload: dict) -> dict:
         "received_prompt": prompt,
         "pqc_suite": ["ML-KEM", "ML-DSA", "SLH-DSA"],
         "pqc": get_pqc_summary(),
+        "pipeline": _pipeline,
     }
 
 
@@ -1293,6 +1297,39 @@ def handle_agent_status_payload(task: str = "pqc-status") -> dict:
         "claude_cli_available": bool(shutil.which("claude")),
         "cli_anything": cli_info,
         "pqc": pqc_info,
+    }
+
+
+# FMSTAR_UNIFIED_BUILD_PIPELINE
+def run_protected_agent_pipeline(prompt: str, actor: str = "FMStar") -> dict:
+    """Execute unified OmniRoute + PQC + claude-mem pipeline."""
+    clean_prompt = " ".join((prompt or "").split()).strip()
+    clean_actor = " ".join((actor or "FMStar").split()).strip()[:40] or "FMStar"
+
+    pqc_bundle = {"protected": False}
+    try:
+        from pqc_crypto import build_signed_agent_bundle
+        pqc_bundle = build_signed_agent_bundle(clean_prompt, actor=clean_actor)
+    except Exception as exc:
+        pqc_bundle = {"protected": False, "error": str(exc)}
+
+    mem_state = {"recalled": False}
+    try:
+        from agent_memory import record_mem_observation, recall_claude_mem
+        if clean_prompt:
+            record_mem_observation("build_chat", clean_prompt[:180], actor=clean_actor)
+        mem_state = recall_claude_mem()
+    except Exception as exc:
+        mem_state = {"recalled": False, "error": str(exc)}
+
+    omni_url = os.getenv("OMNIROUTE_BASE_URL", "").strip()
+    return {
+        "ok": True,
+        "actor": clean_actor,
+        "omniroute_configured": bool(omni_url),
+        "agents_pipeline": ["Claude (Architect)", "ChatGPT (Reviewer)", "Gemini (Integrator)"],
+        "pqc_bundle": pqc_bundle,
+        "claude_mem": mem_state,
     }
 
 

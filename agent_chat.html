@@ -1,52 +1,104 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FMStar — Claude Agent Server</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FMStar AI Studio ✨ — مركز الوكلاء والتشفير الكمومي</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0c0e16; color: #f3f4f8; margin: 0; padding: 16px; }
-    .box { max-width: 720px; margin: 0 auto; background: #151926; border: 1px solid #293047; border-radius: 14px; padding: 16px; }
-    h1 { font-size: 18px; margin: 0 0 12px; color: #e8b84b; }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-    input, textarea, button { font-family: inherit; border-radius: 10px; border: 1px solid #303956; padding: 10px; }
-    input, textarea { width: 100%; box-sizing: border-box; background: #0e121c; color: #fff; }
-    button { background: #6d28d9; color: #fff; border: none; cursor: pointer; font-weight: 600; }
-    button.sec { background: #232a3e; }
-    pre { background: #090c13; padding: 12px; border-radius: 10px; overflow-x: auto; font-size: 13px; min-height: 120px; white-space: pre-wrap; }
+    :root {
+      --bg: #0b0714;
+      --card: rgba(26, 16, 48, 0.78);
+      --border: rgba(212, 175, 55, 0.35);
+      --gold: #f5c84c;
+      --purple: #9d5cff;
+      --text: #f7f4ff;
+      --muted: #b8accf;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 16px;
+      background: radial-gradient(circle at top, #1f103d 0%, var(--bg) 70%);
+      color: var(--text); min-height: 100vh;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; display: grid; gap: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 18px; padding: 16px; backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.25rem; color: var(--gold); }
+    .sub { color: var(--muted); font-size: 0.88rem; margin: 0; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .badge {
+      font-size: 0.75rem; padding: 4px 10px; border-radius: 999px;
+      background: rgba(157, 92, 255, 0.16); border: 1px solid rgba(245, 200, 76, 0.35);
+      color: var(--gold);
+    }
+    label { display: block; font-size: 0.84rem; color: var(--muted); margin: 10px 0 6px; }
+    input, textarea {
+      width: 100%; padding: 11px 12px; border-radius: 12px;
+      border: 1px solid rgba(245, 200, 76, 0.28);
+      background: rgba(10, 6, 20, 0.85); color: var(--text); font-size: 0.95rem;
+    }
+    button {
+      margin-top: 12px; width: 100%; padding: 12px; border: none; border-radius: 12px;
+      background: linear-gradient(135deg, var(--purple), #6c2bd9);
+      color: #fff; font-weight: 700; font-size: 0.96rem; cursor: pointer;
+    }
+    pre {
+      margin: 0; white-space: pre-wrap; word-break: break-word;
+      font-size: 0.8rem; color: #e9dfff; background: rgba(7, 4, 15, 0.85);
+      padding: 12px; border-radius: 12px; border: 1px solid rgba(157,92,255,0.25);
+    }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h1>واجهة محادثة Claude Agent — FMStar</h1>
-    <div class="row">
-      <button class="sec" onclick="setCmd('status')">فحص الحالة</button>
-      <button class="sec" onclick="setCmd('pqc-status')">حالة PQC</button>
-      <button class="sec" onclick="setCmd('list-files')">قراءة الملفات</button>
+  <div class="wrap">
+    <div class="card">
+      <h1>FMStar AI Studio ✨</h1>
+      <p class="sub">واجهة العمل السحابية — Claude + ChatGPT + Gemini + تشفير ما بعد الكم</p>
+      <div class="badges">
+        <span class="badge">ML-KEM-768</span>
+        <span class="badge">ML-DSA-65</span>
+        <span class="badge">SLH-DSA</span>
+        <span class="badge">claude-mem</span>
+        <span class="badge">OmniRoute</span>
+      </div>
     </div>
-    <textarea id="prompt" rows="3" placeholder="اكتب أمرك هنا من الهاتف..."></textarea>
-    <div class="row" style="margin-top:10px;">
-      <button onclick="sendCmd()">إرسال للسيرفر</button>
+
+    <div class="card">
+      <label for="actor">اسم المشارك (يتذكره claude-mem)</label>
+      <input id="actor" type="text" value="FMStar" placeholder="FMStar أو اسم أي مشارك" />
+
+      <label for="prompt">أمر البناء أو التطوير</label>
+      <textarea id="prompt" rows="3" placeholder="اكتبي مهمة البناء أو التطوير هنا..."></textarea>
+
+      <button onclick="sendBuild()">تشغيل وتوقيع كمومي ✨</button>
     </div>
-    <pre id="out">بانتظار إرسال أمر...</pre>
+
+    <div class="card">
+      <label>حالة البناء والتوقيع والذاكرة</label>
+      <pre id="out">جاهز للاستقبال...</pre>
+    </div>
   </div>
+
   <script>
-    function setCmd(t) { document.getElementById("prompt").value = t; }
-    async function sendCmd() {
-      const prompt = document.getElementById("prompt").value.trim();
+    async function sendBuild() {
       const out = document.getElementById("out");
-      if (!prompt) return;
-      out.textContent = "جاري الإرسال...";
+      const actor = document.getElementById("actor").value.trim() || "FMStar";
+      const prompt = document.getElementById("prompt").value.trim();
+      if (!prompt) { out.textContent = "اكتبي أمراً أولاً."; return; }
+      out.textContent = "جاري التنفيذ والتوقيع الكمومي...";
       try {
         const res = await fetch("/api/agent/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ prompt })
+          body: JSON.stringify({ actor, prompt })
         });
         const data = await res.json();
         out.textContent = JSON.stringify(data, null, 2);
-      } catch (e) {
-        out.textContent = "تعذر الاتصال بالسيرفر: " + e.message;
+      } catch (err) {
+        out.textContent = "تعذر الاتصال بالسيرفر: " + err;
       }
     }
   </script>
