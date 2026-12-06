@@ -60,11 +60,30 @@ def sync_memory(note: str = "", commit: str = "") -> dict:
     return state
 
 
+def build_command_payload(task: str, target: str = "FMStar-", args: list[str] | None = None) -> dict:
+    return {
+        "repo": os.environ.get("FMSTAR_REPO", target),
+        "task": (task or "status").strip(),
+        "args": args or [],
+        "pqc_algorithms": {
+            "kem": os.environ.get("FMSTAR_ML_KEM_ALG", "ML-KEM-768"),
+            "dsa": os.environ.get("FMSTAR_ML_DSA_ALG", "ML-DSA-65"),
+            "slh_dsa": os.environ.get("FMSTAR_SLH_DSA_ALG", "SLH-DSA-SHA2-128s"),
+        },
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="FMStar CLI-Anything Auto Memory Bridge")
+    parser.add_argument("task", nargs="?", default="", help="Optional task name for payload output")
+    parser.add_argument("extra_args", nargs="*", help="Optional task arguments")
     parser.add_argument("--note", default="", help="Sync note for memory update")
     parser.add_argument("--commit", default="", help="Git commit SHA")
     args = parser.parse_args()
+    if args.task and not args.note and not args.commit:
+        payload = build_command_payload(args.task, args=args.extra_args)
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
     sync_memory(note=args.note, commit=args.commit)
 
 

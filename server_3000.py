@@ -940,6 +940,25 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(500, {"error": str(e)})
             return
 
+        if self.path == '/api/agent/chat':
+            try:
+                content_length, len_err = self._safe_content_length()
+                if len_err:
+                    self._send_json(400, {"ok": False, "error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                try:
+                    req_data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
+                except Exception:
+                    self._send_json(400, {"ok": False, "error": "Invalid JSON body"})
+                    return
+                if not isinstance(req_data, dict):
+                    req_data = {}
+                self._send_json(200, handle_agent_chat_payload(req_data))
+            except Exception as e:
+                self._send_json(500, {"ok": False, "error": str(e)})
+            return
+
         try:
             self.send_response(404)
             self.end_headers()
@@ -1195,6 +1214,36 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_error(500, str(e))
             except Exception:
                 pass
+
+# FMSTAR_CLI_ANYTHING_BRIDGE
+def get_cli_anything_status(task: str = "pqc-status") -> dict:
+    """Return safe CLI-Anything bridge metadata and PQC algorithm profile."""
+    return {
+        "bridge": "cli-anything",
+        "repo": os.environ.get("FMSTAR_REPO", "fefeana/FMStar-"),
+        "task": (task or "pqc-status")[:64],
+        "pqc_algorithms": {
+            "ml_kem": os.environ.get("FMSTAR_ML_KEM_ALG", "ML-KEM-768"),
+            "ml_dsa": os.environ.get("FMSTAR_ML_DSA_ALG", "ML-DSA-65"),
+            "slh_dsa": os.environ.get("FMSTAR_SLH_DSA_ALG", "SLH-DSA-SHA2-128s"),
+        },
+        "command_execution": "disabled_for_safety",
+    }
+
+
+# FMSTAR_AGENT_CHAT_ENDPOINT
+def handle_agent_chat_payload(payload: dict) -> dict:
+    """Safe handler for mobile Claude Agent chat requests."""
+    import shutil
+    prompt = str((payload or {}).get("prompt", "")).strip()[:500]
+    return {
+        "ok": True,
+        "repo": os.environ.get("FMSTAR_REPO", "fefeana/FMStar-"),
+        "claude_cli_available": bool(shutil.which("claude")),
+        "received_prompt": prompt,
+        "pqc_suite": ["ML-KEM", "ML-DSA", "SLH-DSA"],
+    }
+
 
 if __name__ == '__main__':
     os.makedirs('outputs', exist_ok=True)
