@@ -130,6 +130,32 @@ def compact_memory_log(max_entries: int = 25) -> Dict[str, object]:
     }
 
 
+def compress_claude_mem(max_observations: int = 25) -> Dict[str, object]:
+    """Deduplicate and compact memory/claude_mem_store.json observations."""
+    obs = _read_mem_store()
+    before = len(obs)
+    seen = set()
+    unique_obs: List[Dict[str, str]] = []
+    for item in obs:
+        key = (
+            " ".join(str(item.get("actor", "FMStar")).split()).lower(),
+            " ".join(str(item.get("kind", "note")).split()).lower(),
+            " ".join(str(item.get("detail", "")).split()).lower(),
+        )
+        if key not in seen:
+            seen.add(key)
+            unique_obs.append(item)
+
+    kept = unique_obs[-max_observations:] if max_observations > 0 else unique_obs
+    _write_mem_store(kept)
+    return {
+        "compressed": True,
+        "before_observations": before,
+        "after_observations": len(kept),
+        "removed_duplicates": max(0, before - len(unique_obs)),
+    }
+
+
 if __name__ == "__main__":
     mem = load_memory()
     print("memory_ready:", mem["memory_ready"], "| files_loaded:", mem["files_loaded"])
