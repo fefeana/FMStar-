@@ -52,7 +52,7 @@
 <script>
 (() => {
   "use strict";
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById(id);\n  const configuredBase = (window.localStorage && localStorage.getItem("FMSTAR_API_BASE_URL")) || "";\n  const sameHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);\n  const API_BASE = (configuredBase || (sameHost ? "" : "https://fmstar-ai-studio.onrender.com")).replace(/\\/+$/, "");\n  const apiUrl = (path) => API_BASE + (path.startsWith("/") ? path : "/" + path);
   const runBtn = $("runBtn");
   const promptInput = $("prompt");
   const setText = (id, value) => { $(id).textContent = value; };
@@ -72,8 +72,8 @@
     connection.innerHTML = '<i class="dot"></i><span>جارٍ فحص الاتصال...</span>';
     try {
       const [bridge, agent] = await Promise.all([
-        requestJson("/api/v1/bridge/status"),
-        requestJson("/api/agent/status?task=global-studio")
+        requestJson(apiUrl("/api/v1/bridge/status")),
+        requestJson(apiUrl("/api/agent/status?task=global-studio"))
       ]);
       const providers = bridge.bridge && bridge.bridge.env_providers ? bridge.bridge.env_providers : {};
       const online = Object.keys(providers).filter((key) => providers[key]);
@@ -101,7 +101,7 @@
     runBtn.disabled = true; setText("runStatus", "جارٍ إرسال المهمة إلى مسار الوكيل...");
     $("output").textContent = "جارٍ التنفيذ...";
     try {
-      const data = await requestJson("/api/agent/chat", {
+      const data = await requestJson(apiUrl("/api/agent/chat"), {
         method: "POST",
         headers: {"Content-Type":"application/json"},
         body: JSON.stringify({actor: $("actor").value.trim() || "FMStar", agent: $("agent").value, prompt})
@@ -120,7 +120,7 @@
     $("auditDetails").textContent = "جارٍ فحص ملفات المشروع...";
     $("auditBtn").disabled = true;
     try {
-      const data = await requestJson("/api/v1/bridge/audit");
+      const data = await requestJson(apiUrl("/api/v1/bridge/audit"));
       const lines = ["نتيجة الفحص: " + (data.ok ? "نجاح" : "يحتاج إلى مراجعة"), "", "فحوص الصياغة:"];
       Object.entries(data.syntax || {}).forEach(([name, status]) => lines.push("• " + name + ": " + status));
       lines.push("", "الملفات المطلوبة:");
