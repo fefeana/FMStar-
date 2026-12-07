@@ -216,7 +216,31 @@ class FMStarStudioTests(unittest.TestCase):
             self.assertTrue(data.get("ok"))
             self.assertEqual(data.get("provider"), "omniroute")
             self.assertEqual(data.get("preview"), "معاينة حية من OmniRoute")
-            self.assertEqual(seen_paths, ["/v1/chat/completions"])
+
+            # Verify the mobile/global-studio chat endpoint reaches the configured
+            # provider bridge for every selectable agent, not only the v1 generator.
+            for selected_agent in ("gemini", "chatgpt", "claude"):
+                chat_conn = http.client.HTTPConnection("127.0.0.1", test_port, timeout=10)
+                chat_conn.request(
+                    "POST",
+                    "/api/agent/chat",
+                    body=json.dumps({
+                        "actor": "CI",
+                        "agent": selected_agent,
+                        "prompt": "Reply with READY",
+                    }),
+                    headers={"Content-Type": "application/json"},
+                )
+                chat_resp = chat_conn.getresponse()
+                chat_data = json.loads(chat_resp.read().decode("utf-8"))
+                chat_conn.close()
+                self.assertEqual(chat_resp.status, 200)
+                self.assertTrue(chat_data.get("agent_result", {}).get("ok"))
+                self.assertEqual(chat_data["agent_result"].get("provider"), "omniroute")
+                self.assertEqual(chat_data["agent_result"].get("agent"), selected_agent)
+                self.assertEqual(chat_data["agent_result"].get("preview"), "معاينة حية من OmniRoute")
+
+            self.assertEqual(seen_paths, ["/v1/chat/completions"] * 4)
         finally:
             if proc.poll() is None:
                 proc.terminate()
