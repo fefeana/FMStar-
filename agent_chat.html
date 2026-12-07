@@ -114,9 +114,16 @@
         body: JSON.stringify({actor: $("actor").value.trim() || "FMStar", agent: $("agent").value, prompt})
       });
       $("output").textContent = JSON.stringify(data, null, 2);
-      setText("runStatus", data.ok ? "اكتمل طلب المهمة. راجع تفاصيل المسار والنتيجة أدناه." : "لم تكتمل المهمة.");
+      const agentResult = data.agent_result || {};
+      if (!agentResult.ok) {
+        setText("runStatus", "تعذر تشغيل الوكيل: " + (agentResult.error || "لم تصل نتيجة تنفيذ."));
+      } else if (agentResult.degraded) {
+        setText("runStatus", "أُنشئت معاينة محلية فقط؛ لم يتأكد اتصال نموذج سحابي. راجع إعدادات API.");
+      } else {
+        setText("runStatus", "اكتمل التنفيذ عبر " + (agentResult.provider || "الوكيل") + ". راجع النتيجة أدناه.");
+      }
       const pipeline = data.pipeline || {};
-      $("memoryDetails").textContent = JSON.stringify({memory: pipeline.claude_mem || {}, pqc_bundle: pipeline.pqc_bundle || {}, cli_anything: data.cli_anything || {}}, null, 2);
+      $("memoryDetails").textContent = JSON.stringify({memory: pipeline.claude_mem || {}, pqc_bundle: pipeline.pqc_bundle || {}, cli_anything: data.cli_anything || {}, agent_result: agentResult}, null, 2);
       await refreshStatus();
     } catch (error) {
       $("output").textContent = "تعذر تنفيذ المهمة: " + error.message;
