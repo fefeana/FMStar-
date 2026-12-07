@@ -80,8 +80,11 @@
         requestJson(apiUrl("/api/agent/status?task=global-studio"))
       ]);
       const providers = bridge.bridge && bridge.bridge.env_providers ? bridge.bridge.env_providers : {};
-      const online = Object.keys(providers).filter((key) => providers[key]);
-      setText("agentsState", online.length ? online.join(" · ") : "لا توجد مفاتيح API معلنة؛ تحقق من OmniRoute أو CLI");
+      const cliTools = bridge.bridge && bridge.bridge.available_clis ? bridge.bridge.available_clis : {};
+      const apiRoutes = Object.keys(providers).filter((key) => providers[key]).map((key) => key + " API");
+      const cliRoutes = Object.keys(cliTools).filter((key) => cliTools[key]).map((key) => key + " CLI");
+      const availableRoutes = apiRoutes.concat(cliRoutes);
+      setText("agentsState", availableRoutes.length ? availableRoutes.join(" · ") : "لا توجد مفاتيح API أو أدوات CLI متاحة");
       setText("omniState", providers.omniroute ? "مهيأ" : "غير مهيأ");
       const pqc = agent.pqc || {};
       const detected = pqc.detected || {};
