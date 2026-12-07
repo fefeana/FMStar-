@@ -1246,6 +1246,21 @@ def handle_agent_chat_payload(payload: dict) -> dict:
     _agent = str(_payload.get("agent") or _payload.get("cli_agent") or "gemini").strip()
     _pipeline = run_protected_agent_pipeline(_prompt, actor=_actor)
     _cli_result = run_cli_anything_agent(_agent, _prompt, actor=_actor)
+    if _prompt.strip() and _ai_bridge is not None:
+        _agent_result = _ai_bridge.run_bridge(
+            prompt_text=_prompt.strip()[:4000],
+            agent=_agent,
+            mode="studio",
+            system_text="You are an assistant inside FMStar Global Studio. Follow the user's request and clearly state any limitations.",
+        )
+    elif not _prompt.strip():
+        _agent_result = {"ok": False, "provider": "bridge", "error": "prompt is required"}
+    else:
+        _agent_result = {
+            "ok": False,
+            "provider": "bridge",
+            "error": "AI bridge is unavailable; configure the backend dependencies.",
+        }
     prompt = _prompt.strip()[:500]
     return {
         "ok": True,
@@ -1256,6 +1271,7 @@ def handle_agent_chat_payload(payload: dict) -> dict:
         "pqc": get_pqc_summary(),
         "pipeline": _pipeline,
         "cli_anything": _cli_result,
+        "agent_result": _agent_result,
     }
 
 
