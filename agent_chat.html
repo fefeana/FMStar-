@@ -52,7 +52,11 @@
 <script>
 (() => {
   "use strict";
-  const $ = (id) => document.getElementById(id);\n  const configuredBase = (window.localStorage && localStorage.getItem("FMSTAR_API_BASE_URL")) || "";\n  const sameHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);\n  const API_BASE = (configuredBase || (sameHost ? "" : "https://fmstar-ai-studio.onrender.com")).replace(/\\/+$/, "");\n  const apiUrl = (path) => API_BASE + (path.startsWith("/") ? path : "/" + path);
+  const $ = (id) => document.getElementById(id);
+  const configuredBase = (window.localStorage && localStorage.getItem("FMSTAR_API_BASE_URL")) || "";
+  const sameHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+  const API_BASE = (configuredBase || (sameHost ? "" : "https://fmstar-ai-studio.onrender.com")).replace(/\/+$/, "");
+  const apiUrl = (path) => API_BASE + (path.startsWith("/") ? path : "/" + path);
   const runBtn = $("runBtn");
   const promptInput = $("prompt");
   const setText = (id, value) => { $(id).textContent = value; };
