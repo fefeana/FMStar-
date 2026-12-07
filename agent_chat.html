@@ -1,129 +1,140 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FMStar AI Studio ✨ — مركز الوكلاء والتشفير الكمومي</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10091f">
+  <title>FMStar Global Studio</title>
   <style>
-    :root {
-      --bg: #0b0714;
-      --card: rgba(26, 16, 48, 0.78);
-      --border: rgba(212, 175, 55, 0.35);
-      --gold: #f5c84c;
-      --purple: #9d5cff;
-      --text: #f7f4ff;
-      --muted: #b8accf;
-    }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body {
-      margin: 0; padding: 16px;
-      background: radial-gradient(circle at top, #1f103d 0%, var(--bg) 70%);
-      color: var(--text); min-height: 100vh;
-    }
-    .wrap { max-width: 680px; margin: 0 auto; display: grid; gap: 14px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 18px; padding: 16px; backdrop-filter: blur(14px);
-      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
-    }
-    h1 { margin: 0 0 6px; font-size: 1.25rem; color: var(--gold); }
-    .sub { color: var(--muted); font-size: 0.88rem; margin: 0; }
-    .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-    .badge {
-      font-size: 0.75rem; padding: 4px 10px; border-radius: 999px;
-      background: rgba(157, 92, 255, 0.16); border: 1px solid rgba(245, 200, 76, 0.35);
-      color: var(--gold);
-    }
-    label { display: block; font-size: 0.84rem; color: var(--muted); margin: 10px 0 6px; }
-    input, textarea {
-      width: 100%; padding: 11px 12px; border-radius: 12px;
-      border: 1px solid rgba(245, 200, 76, 0.28);
-      background: rgba(10, 6, 20, 0.85); color: var(--text); font-size: 0.95rem;
-    }
-    button {
-      margin-top: 12px; width: 100%; padding: 12px; border: none; border-radius: 12px;
-      background: linear-gradient(135deg, var(--purple), #6c2bd9);
-      color: #fff; font-weight: 700; font-size: 0.96rem; cursor: pointer;
-    }
-    pre {
-      margin: 0; white-space: pre-wrap; word-break: break-word;
-      font-size: 0.8rem; color: #e9dfff; background: rgba(7, 4, 15, 0.85);
-      padding: 12px; border-radius: 12px; border: 1px solid rgba(157,92,255,0.25);
-    }
+    :root{color-scheme:dark;--bg:#0b0715;--panel:#171027;--panel2:#211638;--line:rgba(245,200,76,.22);--gold:#f5c84c;--violet:#9b65f5;--text:#f7f3ff;--muted:#b8adc9;--good:#43d69b;--warn:#ffc66d;--bad:#ff7185}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,#38205e 0,transparent 52%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:22px}
+    .shell{max-width:1040px;margin:auto;display:grid;gap:18px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.brand{display:flex;align-items:center;gap:12px}.mark{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,var(--gold),#a56cff);color:#170d25;font-weight:900;font-size:21px;box-shadow:0 8px 28px #a56cff30}h1{font-size:clamp(1.35rem,3vw,2rem);margin:0;color:var(--gold)}.sub{margin:4px 0 0;color:var(--muted);font-size:.9rem}.status{border:1px solid var(--line);background:#211638;border-radius:999px;padding:8px 13px;font-size:.82rem;color:var(--muted)}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-left:7px}.hero,.panel{border:1px solid var(--line);background:linear-gradient(145deg,#1d1430ed,#100b1deb);border-radius:20px;padding:20px;box-shadow:0 14px 38px #0003}.hero h2{margin:0 0 8px;font-size:1.25rem}.hero p{color:var(--muted);line-height:1.8;margin:0}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.metric{background:#ffffff08;border:1px solid #ffffff12;border-radius:15px;padding:14px;min-width:0}.metric strong{display:block;margin-bottom:6px}.metric span{font-size:.82rem;color:var(--muted);overflow-wrap:anywhere}.panel h2{font-size:1.05rem;margin:0 0 14px;color:var(--gold)}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:7px}.field.full{grid-column:1/-1}label{font-size:.85rem;color:var(--muted)}input,select,textarea{width:100%;border:1px solid #ffffff20;background:#0b0814;color:var(--text);border-radius:12px;padding:12px;font:inherit;outline:none}input:focus,select:focus,textarea:focus{border-color:var(--violet);box-shadow:0 0 0 3px #9b65f522}textarea{min-height:125px;resize:vertical;line-height:1.7}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:12px;padding:11px 17px;font:inherit;font-weight:700;cursor:pointer;background:linear-gradient(120deg,#9b65f5,#6535bc);color:white}button.secondary{background:#ffffff0d;border:1px solid #ffffff20;color:var(--text)}button:disabled{opacity:.55;cursor:wait}.result{white-space:pre-wrap;overflow-wrap:anywhere;background:#090711;border:1px solid #ffffff14;border-radius:13px;padding:14px;line-height:1.75;min-height:54px;color:#eee6ff}.muted{color:var(--muted)}.tag{display:inline-flex;align-items:center;gap:6px;border:1px solid #ffffff18;border-radius:999px;padding:5px 9px;font-size:.78rem;color:var(--muted);margin:3px}.tag.good{color:var(--good);border-color:#43d69b55}.tag.warn{color:var(--warn);border-color:#ffc66d55}.tag.bad{color:var(--bad);border-color:#ff718555}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}.small{font-size:.8rem;color:var(--muted)}.list{display:grid;gap:8px}.rowline{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #ffffff12;padding:8px 0;font-size:.86rem}.rowline:last-child{border:0}.hidden{display:none!important}
+    @media(max-width:760px){body{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}}@media(max-width:520px){.formgrid{grid-template-columns:1fr}.field.full{grid-column:auto}.hero,.panel{padding:16px}.top{align-items:flex-start}}
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="card">
-      <h1>FMStar AI Studio ✨</h1>
-      <p class="sub">واجهة العمل السحابية — Claude + ChatGPT + Gemini + تشفير ما بعد الكم</p>
-      <div class="badges">
-        <span class="badge">ML-KEM-768</span>
-        <span class="badge">ML-DSA-65</span>
-        <span class="badge">SLH-DSA</span>
-        <span class="badge">claude-mem</span>
-        <span class="badge">OmniRoute</span>
-      </div>
+<main class="shell">
+  <header class="top">
+    <div class="brand"><div class="mark">✦</div><div><h1>FMStar Global Studio</h1><p class="sub">مساحة موحّدة للوكلاء الذكيين والبناء الآمن</p></div></div>
+    <div class="status" id="connection"><i class="dot"></i><span>جارٍ فحص الاتصال...</span></div>
+  </header>
+
+  <section class="hero">
+    <h2>مرحباً بك في الاستوديو العالمي</h2>
+    <p>واجهة واحدة لتوجيه المهام إلى Gemini وChatGPT وClaude، مع عرض حالة OmniRoute والذاكرة الموحدة وقدرات التشفير ما بعد الكم. حالة كل خدمة تُعرض كما يعلنها الخادم؛ لا تُعتبر المعاينة المحلية اتصالاً بنموذج سحابي.</p>
+  </section>
+
+  <section class="grid" aria-label="حالة مكونات الاستوديو">
+    <div class="metric"><strong>وكلاء الذكاء الاصطناعي</strong><span id="agentsState">بانتظار الفحص</span></div>
+    <div class="metric"><strong>OmniRoute</strong><span id="omniState">بانتظار الفحص</span></div>
+    <div class="metric"><strong>التشفير ما بعد الكم</strong><span id="pqcState">بانتظار الفحص</span></div>
+    <div class="metric"><strong>الذاكرة الموحدة</strong><span id="memoryState">بانتظار الفحص</span></div>
+  </section>
+
+  <section class="panel">
+    <h2>تنفيذ مهمة جديدة</h2>
+    <div class="formgrid">
+      <div class="field"><label for="actor">اسم المشارك</label><input id="actor" maxlength="40" value="FMStar" autocomplete="off"></div>
+      <div class="field"><label for="agent">الوكيل المسؤول</label><select id="agent"><option value="auto">تلقائي — اختيار المسار المتاح</option><option value="gemini">Gemini</option><option value="chatgpt">ChatGPT</option><option value="claude">Claude</option></select></div>
+      <div class="field full"><label for="prompt">وصف المهمة</label><textarea id="prompt" maxlength="4000" placeholder="اكتب المطلوب تنفيذه أو تحليله هنا..."></textarea><div class="small" id="counter">0 / 4000</div></div>
     </div>
+    <div class="actions"><button id="runBtn" type="button">تشغيل المهمة</button><button id="refreshBtn" class="secondary" type="button">تحديث الحالة</button><button id="auditBtn" class="secondary" type="button">فحص المشروع</button></div>
+    <p class="small" id="runStatus" role="status" aria-live="polite">جاهز لاستقبال المهمة.</p>
+    <div id="output" class="result" aria-live="polite">ستظهر نتيجة المهمة هنا.</div>
+  </section>
 
-    <div class="card">
-      <label for="actor">اسم المشارك (يتذكره claude-mem)</label>
-      <input id="actor" type="text" value="FMStar" placeholder="FMStar أو اسم أي مشارك" />
-
-      <label for="prompt">أمر البناء أو التطوير</label>
-      <textarea id="prompt" rows="3" placeholder="اكتبي مهمة البناء أو التطوير هنا..."></textarea>
-
-      <button onclick="sendBuild()">تشغيل وتوقيع كمومي ✨</button>
-    </div>
-
-    <div class="card">
-      <label>حالة البناء والتوقيع والذاكرة</label>
-      <pre id="out">جاهز للاستقبال...</pre>
-    </div>
-  </div>
-
-  <script>
-    let activeCliAgent = "gemini";
-
-    function selectCliAgent(agentId) {
-      activeCliAgent = agentId;
-      document.querySelectorAll("[data-cli-agent]").forEach((btn) => {
-        const isActive = btn.getAttribute("data-cli-agent") === agentId;
-        btn.style.background = isActive ? "#6A0DAD" : "#2b1055";
+  <section class="split">
+    <div class="panel"><h2>الذاكرة وحزمة الحماية</h2><div id="memoryDetails" class="result">لم تُقرأ البيانات بعد.</div></div>
+    <div class="panel"><h2>فحص المشروع</h2><div id="auditDetails" class="result">لم يُنفّذ الفحص بعد.</div></div>
+  </section>
+  <footer class="small">FMStar · فرع التطوير FMStar--v2 · لا يتم الدمج إلى main من هذه الواجهة.</footer>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const runBtn = $("runBtn");
+  const promptInput = $("prompt");
+  const setText = (id, value) => { $(id).textContent = value; };
+  async function requestJson(url, options = {}) {
+    const response = await fetch(url, { credentials: "same-origin", ...options });
+    let data;
+    try { data = await response.json(); } catch (_) { throw new Error("استجابة غير صالحة من الخادم (" + response.status + ")"); }
+    if (!response.ok) throw new Error(data.error || data.message || ("HTTP " + response.status));
+    return data;
+  }
+  function tag(label, state) {
+    const cls = state === true ? "good" : state === false ? "bad" : "warn";
+    return '<span class="tag ' + cls + '">' + label + "</span>";
+  }
+  async function refreshStatus() {
+    const connection = $("connection");
+    connection.innerHTML = '<i class="dot"></i><span>جارٍ فحص الاتصال...</span>';
+    try {
+      const [bridge, agent] = await Promise.all([
+        requestJson("/api/v1/bridge/status"),
+        requestJson("/api/agent/status?task=global-studio")
+      ]);
+      const providers = bridge.bridge && bridge.bridge.env_providers ? bridge.bridge.env_providers : {};
+      const online = Object.keys(providers).filter((key) => providers[key]);
+      setText("agentsState", online.length ? online.join(" · ") : "لا توجد مفاتيح API معلنة؛ تحقق من OmniRoute أو CLI");
+      setText("omniState", providers.omniroute ? "مهيأ" : "غير مهيأ");
+      const pqc = agent.pqc || {};
+      const detected = pqc.detected || {};
+      const pqcCount = Object.values(detected).filter(Boolean).length;
+      setText("pqcState", pqc.oqs_available ? "مكتبة OQS متاحة" : "وضع معلوماتي / مكتبة OQS غير متاحة");
+      const cli = agent.cli_anything || {};
+      const mem = agent.memory || agent.claude_mem || {};
+      setText("memoryState", mem.recalled || mem.memory_ready ? "الذاكرة متاحة" : "لم يؤكد الخادم جاهزية الذاكرة");
+      connection.innerHTML = '<i class="dot" style="background:var(--good)"></i><span>الخادم متصل</span>';
+      $("memoryDetails").textContent = JSON.stringify({memory: mem, pqc: pqc, cli_anything: cli}, null, 2);
+    } catch (error) {
+      connection.innerHTML = '<i class="dot" style="background:var(--bad)"></i><span>تعذر الاتصال بالخادم</span>';
+      setText("agentsState", "غير متاح"); setText("omniState", "غير متاح");
+      setText("pqcState", "غير متاح"); setText("memoryState", "غير متاح");
+      $("memoryDetails").textContent = error.message;
+    }
+  }
+  async function runTask() {
+    const prompt = promptInput.value.trim();
+    if (!prompt) { setText("runStatus", "اكتب وصف المهمة أولاً."); promptInput.focus(); return; }
+    runBtn.disabled = true; setText("runStatus", "جارٍ إرسال المهمة إلى مسار الوكيل...");
+    $("output").textContent = "جارٍ التنفيذ...";
+    try {
+      const data = await requestJson("/api/agent/chat", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({actor: $("actor").value.trim() || "FMStar", agent: $("agent").value, prompt})
       });
-    }
-
-    async function sendBuild() {
-      const out = document.getElementById("out");
-      const actor = document.getElementById("actor").value.trim() || "FMStar";
-      const prompt = document.getElementById("prompt").value.trim();
-      if (!prompt) { out.textContent = "اكتبي أمراً أولاً."; return; }
-      out.textContent = "جاري التنفيذ والتوقيع الكمومي...";
-      try {
-        const res = await fetch("/api/agent/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ actor, agent: activeCliAgent, prompt })
-        });
-        const data = await res.json();
-        out.textContent = JSON.stringify(data, null, 2);
-      } catch (err) {
-        out.textContent = "تعذر الاتصال بالسيرفر: " + err;
-      }
-    }
-  </script>
-
-<!-- CLI-Anything Bridge Controls (Gemini · ChatGPT · Claude Code) -->
-<section id="cli-anything-bridge" style="max-width:680px;margin:16px auto 0;padding:14px;border-radius:14px;background:rgba(106,13,173,0.16);border:1px solid rgba(255,215,0,0.35);color:#f8fafc;">
-  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-    <strong style="color:#FFD700;">CLI-Anything Bridge · Gemini / ChatGPT / Claude Code</strong>
-    <span style="font-size:12px;opacity:0.85;">OmniRoute + PQC + claude-mem</span>
-  </div>
-  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
-    <button type="button" data-cli-agent="gemini" onclick="selectCliAgent('gemini')" style="padding:6px 12px;border-radius:8px;border:1px solid #FFD700;background:#6A0DAD;color:#fff;cursor:pointer;width:auto;margin-top:0;">Gemini</button>
-    <button type="button" data-cli-agent="chatgpt" onclick="selectCliAgent('chatgpt')" style="padding:6px 12px;border-radius:8px;border:1px solid #FFD700;background:#2b1055;color:#fff;cursor:pointer;width:auto;margin-top:0;">ChatGPT</button>
-    <button type="button" data-cli-agent="claude-code" onclick="selectCliAgent('claude-code')" style="padding:6px 12px;border-radius:8px;border:1px solid #FFD700;background:#2b1055;color:#fff;cursor:pointer;width:auto;margin-top:0;">Claude Code</button>
-  </div>
-</section>
+      $("output").textContent = JSON.stringify(data, null, 2);
+      setText("runStatus", data.ok ? "اكتمل طلب المهمة. راجع تفاصيل المسار والنتيجة أدناه." : "لم تكتمل المهمة.");
+      const pipeline = data.pipeline || {};
+      $("memoryDetails").textContent = JSON.stringify({memory: pipeline.claude_mem || {}, pqc_bundle: pipeline.pqc_bundle || {}, cli_anything: data.cli_anything || {}}, null, 2);
+      await refreshStatus();
+    } catch (error) {
+      $("output").textContent = "تعذر تنفيذ المهمة: " + error.message;
+      setText("runStatus", "فشل الطلب؛ تحقق من اتصال الخادم.");
+    } finally { runBtn.disabled = false; }
+  }
+  async function runAudit() {
+    $("auditDetails").textContent = "جارٍ فحص ملفات المشروع...";
+    $("auditBtn").disabled = true;
+    try {
+      const data = await requestJson("/api/v1/bridge/audit");
+      const lines = ["نتيجة الفحص: " + (data.ok ? "نجاح" : "يحتاج إلى مراجعة"), "", "فحوص الصياغة:"];
+      Object.entries(data.syntax || {}).forEach(([name, status]) => lines.push("• " + name + ": " + status));
+      lines.push("", "الملفات المطلوبة:");
+      Object.entries(data.files || {}).forEach(([name, exists]) => lines.push("• " + name + ": " + (exists ? "موجود" : "مفقود")));
+      $("auditDetails").textContent = lines.join("\n");
+    } catch (error) { $("auditDetails").textContent = "تعذر الفحص: " + error.message; }
+    finally { $("auditBtn").disabled = false; }
+  }
+  promptInput.addEventListener("input", () => setText("counter", promptInput.value.length + " / 4000"));
+  runBtn.addEventListener("click", runTask);
+  $("refreshBtn").addEventListener("click", refreshStatus);
+  $("auditBtn").addEventListener("click", runAudit);
+  refreshStatus();
+})();
+</script>
 </body>
 </html>
