@@ -252,6 +252,73 @@ class FMStarStudioTests(unittest.TestCase):
             mock_srv.shutdown()
             mock_srv.server_close()
 
+    def test_render_backend_server_runtime_and_agent_chat(self):
+        backend_port = _get_free_port()
+        env = os.environ.copy()
+        env["PORT"] = str(backend_port)
+        for key in ("OMNIROUTE_BASE_URL", "OMNIROUTE_CLOUD_URL", "OMNIROUTE_API_KEY",
+                    "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+            env.pop(key, None)
+        proc = subprocess.Popen(
+            [sys.executable, "backend/server_3000.py"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+        )
+        try:
+            deadline = time.time() + 8.0
+            ready = False
+            while time.time() < deadline:
+                if proc.poll() is not None:
+                    self.fail("backend/server_3000.py exited unexpectedly")
+                try:
+                    conn = http.client.HTTPConnection("127.0.0.1", backend_port, timeout=1)
+                    conn.request("GET", "/api/v1/health")
+                    resp = conn.getresponse()
+                    body = json.loads(resp.read().decode("utf-8"))
+                    conn.close()
+                    if resp.status == 200 and body.get("status") == "ok":
+                        ready = True
+                        break
+                except Exception:
+                    time.sleep(0.15)
+            self.assertTrue(ready, "Render backend server did not become healthy")
+
+            status_conn = http.client.HTTPConnection("127.0.0.1", backend_port, timeout=5)
+            status_conn.request("GET", "/api/v1/bridge/status")
+            status_resp = status_conn.getresponse()
+            status_data = json.loads(status_resp.read().decode("utf-8"))
+            status_conn.close()
+            self.assertEqual(status_resp.status, 200)
+            self.assertEqual(status_data.get("status"), "ok")
+
+            chat_conn = http.client.HTTPConnection("127.0.0.1", backend_port, timeout=10)
+            chat_conn.request(
+                "POST",
+                "/api/agent/chat",
+                body=json.dumps({"actor": "CI", "agent": "gemini", "prompt": "Reply with READY"}),
+                headers={"Content-Type": "application/json"},
+            )
+            chat_resp = chat_conn.getresponse()
+            chat_data = json.loads(chat_resp.read().decode("utf-8"))
+            chat_conn.close()
+            self.assertEqual(chat_resp.status, 200)
+            self.assertTrue(chat_data.get("agent_result", {}).get("ok"))
+            self.assertTrue(chat_data["agent_result"].get("degraded"))
+            self.assertEqual(chat_data["agent_result"].get("provider"), "studio-local")
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+            if proc.stdout:
+                proc.stdout.close()
+            if proc.stderr:
+                proc.stderr.close()
+
     def test_bridge_status_and_audit_endpoints(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("GET", "/api/v1/bridge/status")
