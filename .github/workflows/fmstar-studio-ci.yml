@@ -1,0 +1,48 @@
+name: FMStar Studio CI
+on:
+  push:
+    branches:
+      - FMStar--v2
+  pull_request:
+    branches:
+      - FMStar--v2
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Check Python syntax
+        run: |
+          python -m compileall -q server_3000.py backend/server_3000.py scripts cli_anything_bridge.py agent_memory.py pqc_crypto.py
+      - name: Check dashboard JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("agent_chat.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", html, flags=re.I | re.S)
+          if not scripts:
+              raise SystemExit("No inline JavaScript found in agent_chat.html")
+          Path("/tmp/fmstar-agent-chat.js").write_text("\\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/fmstar-agent-chat.js
+      - name: Run backend and integration tests
+        run: python -m unittest discover -s tests -p "test_fmstar_studio.py" -v
