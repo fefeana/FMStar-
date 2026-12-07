@@ -456,6 +456,24 @@ class FMStarStudioTests(unittest.TestCase):
                 self.assertTrue(chat_json.get("ok"))
                 self.assertTrue(chat_json.get("pipeline", {}).get("pqc_bundle", {}).get("verified"))
                 self.assertTrue(chat_json.get("pipeline", {}).get("claude_mem", {}).get("recalled"))
+                self.assertIn("agent_result", chat_json)
+                self.assertFalse(chat_json["agent_result"].get("ok"))
+                
+                live_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
+                live_conn.request(
+                    "POST",
+                    "/api/agent/chat",
+                    body=json.dumps({"actor": "Tester", "agent": "gemini", "prompt": "Reply with the word READY"}),
+                    headers={"Content-Type": "application/json"},
+                )
+                live_resp = live_conn.getresponse()
+                live_body = json.loads(live_resp.read().decode("utf-8"))
+                live_conn.close()
+                self.assertEqual(live_resp.status, 200)
+                self.assertTrue(live_body.get("ok"))
+                self.assertTrue(live_body.get("agent_result", {}).get("ok"))
+                self.assertTrue(live_body["agent_result"].get("provider"))
+                self.assertTrue(live_body["agent_result"].get("preview"))
             finally:
                 am.MEMORY_FILES.clear()
                 am.MEMORY_FILES.update(orig_files)
