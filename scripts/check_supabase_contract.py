@@ -18,7 +18,8 @@ for table in ("projects", "creations", "assets", "generation_jobs"):
 
 if re.search(r"create policy .* on public\.provider_connections", migration, re.I):
     raise SystemExit("provider_connections must not have a browser-facing policy")
-if "SUPABASE_SERVICE_ROLE_KEY" in Path("frontend/src").read_text(encoding="utf-8", errors="ignore"):
-    raise SystemExit("Service-role key reference found under frontend/src")
+for source_file in Path("frontend/src").rglob("*"):
+    if source_file.is_file() and "SUPABASE_SERVICE_ROLE_KEY" in source_file.read_text(encoding="utf-8", errors="ignore"):
+        raise SystemExit(f"Service-role key reference found in {source_file}")
 
 print("Supabase migration contract passed: expected tables, RLS, owner policies, and server-only provider metadata.")
