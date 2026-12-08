@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
-import { supabase } from '@/lib/supabaseClient';
+import { isSupabaseConfigured, supabase } from '@/lib/supabaseClient';
 import { 
   ResponsiveContainer, 
   AreaChart, 
@@ -26,23 +26,33 @@ export default function DashboardPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [loading, setLoading] = useState(false);
+  const [connectionMessage, setConnectionMessage] = useState('');
 
   // حالة زر المزامنة السحابية الثابت في الهيدر
-  const [isCloudSyncEnabled, setIsCloudSyncEnabled] = useState(true);
+  const isCloudSyncEnabled = isSupabaseConfigured && Boolean(supabase);
 
   useEffect(() => {
     fetchCreations();
   }, []);
 
   const fetchCreations = async () => {
+    if (!supabase) {
+      setConnectionMessage('قاعدة Supabase غير مهيأة؛ لم يتم الاتصال أو تحميل بيانات سحابية.');
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     const { data, error } = await supabase
       .from('creations')
       .select('*')
       .order('created_at', { ascending: true });
 
-    if (!error && data) {
+    if (error) {
+      setConnectionMessage('تعذر تحميل الإنتاجات. تحقق من إعدادات Supabase وسياسات RLS وجدول creations.');
+    } else if (data) {
       setCreations(data);
+      setConnectionMessage('تم الاتصال بـ Supabase وتحميل الإنتاجات.');
     }
     setLoading(false);
   };
@@ -120,17 +130,18 @@ export default function DashboardPage() {
                 <span className={`relative inline-flex rounded-full h-3 w-3 ${isCloudSyncEnabled ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
               </span>
               <span className="text-xs font-medium text-neutral-300">
-                المزامنة السحابية: <strong className={isCloudSyncEnabled ? 'text-emerald-400' : 'text-rose-400'}>{isCloudSyncEnabled ? 'مفعلة' : 'متوقفة'}</strong>
+                المزامنة السحابية: <strong className={isCloudSyncEnabled ? 'text-emerald-400' : 'text-rose-400'}>{isCloudSyncEnabled ? 'مهيأة (الاتصال لم يُختبر هنا)' : 'غير مهيأة'}</strong>
               </span>
               <button
-                onClick={() => setIsCloudSyncEnabled(!isCloudSyncEnabled)}
+                disabled
+                title="حالة الاتصال تُحدد من إعدادات البيئة ولا يمكن تبديلها من هذا المؤشر"
                 className={`text-xs px-2.5 py-1 rounded-lg font-bold transition ${
                   isCloudSyncEnabled 
                     ? 'bg-neutral-800 text-rose-400 hover:bg-neutral-700' 
                     : 'bg-emerald-600 text-white hover:bg-emerald-500'
                 }`}
               >
-                {isCloudSyncEnabled ? 'إيقاف' : 'تفعيل'}
+                {isCloudSyncEnabled ? 'إعداد بيئة' : 'إعداد مطلوب'}
               </button>
             </div>
 
@@ -144,6 +155,8 @@ export default function DashboardPage() {
             </button>
           </div>
         </div>
+
+        {connectionMessage && <p role="status" className="text-sm text-neutral-400">{connectionMessage}</p>}
 
         {/* أدوات البحث والفلترة والنطاق الزمني */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 bg-neutral-900/60 p-4 rounded-2xl border border-neutral-800 backdrop-blur-md">
