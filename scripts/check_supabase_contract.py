@@ -12,6 +12,9 @@ for table in expected_tables:
     if not re.search(rf"alter table public\.{table} enable row level security", migration, re.I):
         raise SystemExit(f"RLS is not enabled for: {table}")
 
+if migration.count("default auth.uid()") != 6:
+    raise SystemExit("Expected auth.uid() ownership defaults on all six owner-scoped tables")
+
 for table in ("projects", "creations", "assets", "generation_jobs"):
     if not re.search(rf"create policy .* on public\.{table}\s+for select to authenticated using \(\(select auth\.uid\(\)\) = owner_id\)", migration, re.I | re.S):
         raise SystemExit(f"Missing owner-scoped SELECT policy for: {table}")
