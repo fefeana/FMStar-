@@ -1,0 +1,4 @@
+# Optional Google Cloud runtime dependencies for backend/gcp_skills.py
+# Install separately; these are not required for the base FMStar server.
+google-cloud-storage
+google-cloud-texttospeech

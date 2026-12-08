@@ -1,5 +1,14 @@
 {
   "mcpServers": {
+    "context7": {
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "21st": {
+      "url": "https://21st.dev/api/mcp"
+    },
+    "google-developer-knowledge": {
+      "url": "https://developerknowledge.googleapis.com/mcp"
+    },
     "supabase-mcp": {
       "command": "npx",
       "args": [
@@ -8,7 +17,7 @@
       ],
       "env": {
         "SUPABASE_URL": "YOUR_SUPABASE_URL",
-        "SUPABASE_SERVICE_ROLE_KEY": "YOUR_SUPABASE_SERVICE_KEY"
+        "SUPABASE_SERVICE_ROLE_KEY": "SET_IN_LOCAL_MCP_CONFIG_ONLY"
       }
     },
     "github-mcp": {
@@ -18,17 +27,7 @@
         "@modelcontextprotocol/server-github"
       ],
       "env": {
-        "GITHUB_PERSONAL_ACCESS_TOKEN": "YOUR_GITHUB_TOKEN"
-      }
-    },
-    "google-cloud-mcp": {
-      "command": "python",
-      "args": [
-        "-m",
-        "gcp_mcp_server"
-      ],
-      "env": {
-        "GOOGLE_APPLICATION_CREDENTIALS": "./gcp-key.json"
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "SET_IN_LOCAL_MCP_CONFIG_ONLY"
       }
     }
   }
