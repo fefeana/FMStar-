@@ -58,54 +58,54 @@ class CloudRepository(private val db: FMStarDatabase) {
                 name = "جهاز الحوسبة الافتراضي (Compute VM)",
                 category = "Google Compute Engine",
                 resourceName = "web-app-tpl-vm1",
-                status = ServiceStatus.HEALTHY,
-                metrics = "RAM: 3.4/8GB | CPU: 12% | Uptime: 99.98%",
-                endpoint = "http://35.224.180.92:8080"
+                status = ServiceStatus.WARNING,
+                metrics = "غير متحقق؛ أضف إعدادات الاتصال الفعلية",
+                endpoint = ""
             ),
             CloudServiceItem(
                 id = "sql_postgres",
                 name = "قاعدة بيانات الاستوديو (PostgreSQL 15)",
                 category = "Cloud SQL",
                 resourceName = "postgresql-db-studio",
-                status = ServiceStatus.HEALTHY,
-                metrics = "Tier: db-f1-micro | Conns: 8 | PITR: 7 Days",
-                endpoint = "gen-lang-client-0878176506:us-central1:postgresql-db-studio"
+                status = ServiceStatus.WARNING,
+                metrics = "غير متحقق؛ أضف إعدادات الاتصال الفعلية",
+                endpoint = ""
             ),
             CloudServiceItem(
                 id = "gcs_audio_bucket",
                 name = "المستودع السحابي للملفات الصوتية",
                 category = "Cloud Storage",
                 resourceName = "jimi-mira-audio-studio-bucket-087817",
-                status = ServiceStatus.HEALTHY,
-                metrics = "342 ملف صوتي | 4.8 GB | Multi-Region",
-                endpoint = "gs://jimi-mira-audio-studio-bucket-087817"
+                status = ServiceStatus.WARNING,
+                metrics = "غير متحقق؛ أضف إعدادات الاتصال الفعلية",
+                endpoint = ""
             ),
             CloudServiceItem(
                 id = "secret_vault",
                 name = "الخزنة الرقمية لإدارة المفاتيح",
                 category = "Secret Manager",
                 resourceName = "studio-secrets",
-                status = ServiceStatus.HEALTHY,
-                metrics = "Auto-Replicated | 6 Secrets Active",
-                endpoint = "projects/gen-lang-client-0878176506/secrets/studio-secrets"
+                status = ServiceStatus.WARNING,
+                metrics = "غير متحقق؛ أضف إعدادات الاتصال الفعلية",
+                endpoint = ""
             ),
             CloudServiceItem(
                 id = "vertex_ai_agent",
                 name = "وكيل الذكاء الاصطناعي (Agent Engine)",
                 category = "Vertex AI Platform",
                 resourceName = "jimi-mira-agent-engine",
-                status = ServiceStatus.HEALTHY,
-                metrics = "LangChain / MCP Protocol | Latency: 140ms",
-                endpoint = "aiplatform.googleapis.com/v1beta1"
+                status = ServiceStatus.WARNING,
+                metrics = "غير متحقق؛ أضف إعدادات الاتصال الفعلية",
+                endpoint = ""
             ),
             CloudServiceItem(
                 id = "load_balancer",
                 name = "موزع الأحمال العالمي وشهادة SSL",
                 category = "Cloud Load Balancing",
                 resourceName = "global-frontend-https",
-                status = ServiceStatus.HEALTHY,
-                metrics = "Port 80/443 | SSL Managed: Active",
-                endpoint = "https://jimi-mira-studio.example.com"
+                status = ServiceStatus.WARNING,
+                metrics = "غير متحقق؛ أضف إعدادات الاتصال الفعلية",
+                endpoint = ""
             )
         )
     }
@@ -162,39 +162,11 @@ class CloudRepository(private val db: FMStarDatabase) {
     private fun initializeInitialLogs() {
         _cloudLogs.value = listOf(
             CloudLogEntry(
-                id = "log_1",
-                timestamp = "19:00:12",
-                level = "SUCCESS",
-                service = "TERRAFORM",
-                message = "Apply complete! Resources: 7 added, 0 changed, 0 destroyed."
-            ),
-            CloudLogEntry(
-                id = "log_2",
-                timestamp = "19:01:05",
-                level = "INFO",
-                service = "COMPUTE_VM",
-                message = "Instance web-app-tpl started at static IP 35.224.180.92"
-            ),
-            CloudLogEntry(
-                id = "log_3",
-                timestamp = "19:01:30",
-                level = "SUCCESS",
-                service = "GO_ENGINE",
-                message = "Go Audio Engine listening on :8080 (Daimyo Reverb & Shogun Bass online)"
-            ),
-            CloudLogEntry(
-                id = "log_4",
-                timestamp = "19:02:14",
-                level = "INFO",
-                service = "POSTGRES",
-                message = "Cloud SQL instance postgresql-db-studio connection established via socket."
-            ),
-            CloudLogEntry(
-                id = "log_5",
-                timestamp = "19:05:22",
-                level = "API",
-                service = "ROUTER",
-                message = "POST /api/v1/poetry/generate 200 OK (Dialect: Yemeni, Latency: 120ms)"
+                id = "log_config_notice",
+                timestamp = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()),
+                level = "WARN",
+                service = "CONFIG",
+                message = "لوحة الخدمات تعريفية فقط؛ لم يتم الاتصال أو التحقق من أي مورد سحابي."
             )
         )
     }
@@ -264,10 +236,10 @@ class CloudRepository(private val db: FMStarDatabase) {
             author = item.author,
             date = item.date,
             isFavorite = item.isFavorite,
-            isCloudSynced = true
+            isCloudSynced = false
         )
         val id = db.poetryDao().insertPoem(entity)
-        addLog("SUCCESS", "POSTGRES", "تم حفظ القصيدة '${item.title}' في قاعدة بيانات السحابة PostgreSQL.")
+        addLog("INFO", "ROOM", "تم حفظ القصيدة محلياً على الجهاز؛ لم تتم مزامنتها مع السحابة.")
         return id
     }
 
@@ -282,7 +254,7 @@ class CloudRepository(private val db: FMStarDatabase) {
             date = ""
         )
         db.poetryDao().deletePoem(entity)
-        addLog("INFO", "POSTGRES", "تم حذف السجل رقم $id من قاعدة البيانات السحابية.")
+        addLog("INFO", "ROOM", "تم حذف القصيدة المحلية من الجهاز.")
     }
 
     val studioRecordings: Flow<List<StudioRecording>> = db.poetryDao().getAllRecordings().map { entities ->
@@ -305,11 +277,11 @@ class CloudRepository(private val db: FMStarDatabase) {
             durationFormatted = rec.durationFormatted,
             dialect = rec.dialect,
             dateFormatted = rec.dateFormatted,
-            cloudSynced = true,
-            cloudUrl = rec.bucketLocation
+            cloudSynced = false,
+            cloudUrl = ""
         )
         val id = db.poetryDao().insertRecording(entity)
-        addLog("SUCCESS", "GCS_BUCKET", "تم رفع التسجيل '${rec.title}' إلى المستودع السحابي ${_config.value.bucketName}.")
+        addLog("INFO", "ROOM", "تم حفظ التسجيل محلياً؛ لم يتم رفعه إلى السحابة.")
         return id
     }
 
@@ -324,6 +296,6 @@ class CloudRepository(private val db: FMStarDatabase) {
             cloudUrl = ""
         )
         db.poetryDao().deleteRecording(entity)
-        addLog("INFO", "GCS_BUCKET", "تم حذف التسجيل $id من السحابة.")
+        addLog("INFO", "ROOM", "تم حذف التسجيل المحلي من الجهاز.")
     }
 }
