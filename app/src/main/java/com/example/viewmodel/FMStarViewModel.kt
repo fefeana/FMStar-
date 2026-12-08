@@ -176,7 +176,7 @@ class FMStarViewModel(application: Application) : AndroidViewModel(application) 
         val poem = _currentPoem.value ?: return
         viewModelScope.launch {
             repository.savePoem(poem)
-            showSnackbar("تم حفظ القصيدة ومزامنتها مع PostgreSQL السحابي!")
+            showSnackbar("حُفظت القصيدة محلياً على الجهاز؛ المزامنة السحابية غير مفعلة بعد.")
         }
     }
 
@@ -229,11 +229,11 @@ class FMStarViewModel(application: Application) : AndroidViewModel(application) 
                 durationFormatted = formattedDur,
                 dialect = _selectedDialect.value,
                 dateFormatted = dateStr,
-                cloudSynced = true
+                cloudSynced = false
             )
             viewModelScope.launch {
                 repository.saveRecording(newRecording)
-                showSnackbar("تم إيقاف التسجيل ورفعه إلى السحابة $formattedDur")
+                showSnackbar("تم حفظ التسجيل محلياً؛ رفعه إلى السحابة غير مفعّل بعد ($formattedDur).")
             }
         } else {
             // Start recording
@@ -262,21 +262,21 @@ class FMStarViewModel(application: Application) : AndroidViewModel(application) 
     fun runTerraformPlan() {
         showSnackbar("جاري فحص خطة Terraform السحابية...")
         repository.triggerTerraformPlan {
-            showSnackbar("خطة Terraform جاهزة وسليمة (0 أخطاء)")
+            showSnackbar("لم يُشغّل Terraform؛ إعداد الاتصال السحابي غير مكتمل.")
         }
     }
 
     fun runTerraformApply() {
         showSnackbar("جاري نشر وتطبيق البنية التحتية السحابية...")
         repository.triggerTerraformApply {
-            showSnackbar("تم نشر البنية السحابية بنجاح على مشروع ${cloudConfig.value.projectId}!")
+            showSnackbar("لم يتم نشر أي موارد سحابية؛ يلزم إعداد تكامل Terraform فعلي.")
         }
     }
 
     fun restartGoAudioEngine() {
         showSnackbar("جاري إعادة تشغيل Go Audio Engine...")
         repository.restartAudioEngine {
-            showSnackbar("يعمل محرك Go Audio الآن بكفاءة عالية على المنفذ 8080")
+            showSnackbar("لم يتم الاتصال بمحرك Go أو إعادة تشغيله؛ يلزم تكامل تحكم فعلي.")
         }
     }
 
