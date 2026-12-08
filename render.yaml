@@ -4,8 +4,9 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: python3 backend/server_3000.py
-    healthCheckPath: /api/agent/status
+    # Keep Render, Docker, and Procfile on the same canonical server entrypoint.
+    startCommand: python3 server_3000.py
+    healthCheckPath: /api/v1/bridge/status
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.9"
@@ -15,3 +16,11 @@ services:
         sync: false
       - key: OMNIROUTE_BASE_URL
         sync: false
+      - key: OMNIROUTE_MODEL
+        value: "gemini-2.5-flash"
+      - key: OMNIROUTE_LOCAL_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGIN
+        value: "https://fefeana.github.io"
