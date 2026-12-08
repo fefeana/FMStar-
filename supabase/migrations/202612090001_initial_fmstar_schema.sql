@@ -13,7 +13,7 @@ create table public.profiles (
 
 create table public.projects (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   name text not null check (length(trim(name)) between 1 and 160),
   description text,
   settings jsonb not null default '{}'::jsonb,
@@ -24,7 +24,7 @@ create table public.projects (
 
 create table public.creations (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   project_id uuid,
   title text not null check (length(trim(title)) between 1 and 240),
   content text not null default '',
@@ -37,7 +37,7 @@ create table public.creations (
 
 create table public.assets (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   project_id uuid,
   kind text not null check (kind in ('prompt', 'image', 'audio', 'video', 'export', 'other')),
   bucket_name text,
@@ -54,7 +54,7 @@ create table public.assets (
 
 create table public.generation_jobs (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   project_id uuid,
   job_type text not null check (length(trim(job_type)) between 1 and 80),
   status text not null default 'queued'
@@ -78,7 +78,7 @@ create table public.generation_jobs (
 create table public.job_events (
   id bigint generated always as identity primary key,
   job_id uuid not null,
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   event_type text not null check (length(trim(event_type)) between 1 and 80),
   payload jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
@@ -102,7 +102,7 @@ create table public.library_items (
 
 create table public.provider_connections (
   id uuid primary key default gen_random_uuid(),
-  owner_id uuid not null references auth.users(id) on delete cascade,
+  owner_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   provider text not null,
   display_name text,
   secret_reference text,
