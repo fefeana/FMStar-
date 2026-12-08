@@ -61,5 +61,18 @@ jobs:
           print(f"Validated MCP JSON and extracted {len(scripts)} primary UI scripts.")
           PY
           for script in /tmp/fmstar-index-*.js; do node --check "$script"; done
+      - name: Check package scripts (no placeholder builds)
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          for name in ("package.json", "frontend/package.json"):
+              data = json.loads(Path(name).read_text(encoding="utf-8"))
+              build = data.get("scripts", {}).get("build", "").strip().lower()
+              if build.startswith("echo "):
+                  raise SystemExit(f"{name} still contains a placeholder build command")
+          PY
+          npm run check
       - name: Run backend and integration tests
         run: python -m unittest discover -s tests -p "test_fmstar_studio.py" -v

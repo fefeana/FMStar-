@@ -6,6 +6,6 @@
   "scripts": {
     "dev": "python3 server_3000.py",
     "start": "python3 server_3000.py",
-    "build": "echo 'Build OK'"
+    "check": "python3 -m compileall -q server_3000.py backend/server_3000.py scripts cli_anything_bridge.py agent_memory.py pqc_crypto.py"
   }
 }

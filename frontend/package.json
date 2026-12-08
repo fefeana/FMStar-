@@ -4,8 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "python3 ../server_3000.py",
-    "start": "python3 ../server_3000.py",
-    "build": "echo 'Frontend build completed successfully'"
+    "start": "python3 ../server_3000.py"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
