@@ -184,24 +184,17 @@ class CloudRepository(private val db: FMStarDatabase) {
     }
 
     fun triggerTerraformPlan(onComplete: () -> Unit) {
-        addLog("INFO", "TERRAFORM", "تشغيل: terraform plan -out=tfplan في المشروع ${_config.value.projectId}...")
-        addLog("INFO", "TERRAFORM", "قراءة البنية التحتية من Cloud Resource Manager...")
-        addLog("SUCCESS", "TERRAFORM", "خطة البناء جاهزة: 0 للتدمير، لا توجد أخطاء برمجية في main.tf.")
+        addLog("WARN", "TERRAFORM", "لم يتم تشغيل Terraform؛ لا يوجد تكامل تنفيذ فعلي أو تحقق من بيانات اعتماد السحابة.")
         onComplete()
     }
 
     fun triggerTerraformApply(onComplete: () -> Unit) {
-        addLog("INFO", "TERRAFORM", "تشغيل: terraform apply tfplan...")
-        addLog("INFO", "GCS", "التحقق من المساحة: ${_config.value.bucketName} (Active)")
-        addLog("INFO", "SQL", "التحقق من قاعدة البيانات: ${_config.value.dbInstance} (Healthy)")
-        addLog("SUCCESS", "TERRAFORM", "اكتمل النشر بنجاح 100%! كافة الخوادم والخدمات متزامنة.")
+        addLog("WARN", "TERRAFORM", "تم إيقاف التنفيذ الوهمي: لم يتم نشر أو تعديل أي مورد سحابي.")
         onComplete()
     }
 
     fun restartAudioEngine(onComplete: () -> Unit) {
-        addLog("WARN", "GO_ENGINE", "إعادة تشغيل خدمة الصوت Go على المنفذ ${_config.value.backendPort}...")
-        addLog("INFO", "DSP", "تحميل خوارزميات Daimyo Reverb ومكبر Shogun Bass...")
-        addLog("SUCCESS", "GO_ENGINE", "خدمة الصوت تعمل بنجاح! معدل التأخير 12ms.")
+        addLog("WARN", "GO_ENGINE", "لم تتم إعادة تشغيل محرك Go؛ لا يوجد اتصال تحكم فعلي بالخدمة من تطبيق Android.")
         onComplete()
     }
 
