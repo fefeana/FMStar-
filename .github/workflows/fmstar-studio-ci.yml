@@ -74,5 +74,7 @@ jobs:
                   raise SystemExit(f"{name} still contains a placeholder build command")
           PY
           npm run check
+      - name: Check Supabase schema and RLS contract
+        run: python scripts/check_supabase_contract.py
       - name: Run backend and integration tests
         run: python -m unittest discover -s tests -p "test_fmstar_studio.py" -v
