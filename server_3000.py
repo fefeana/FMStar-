@@ -45,9 +45,6 @@ def resolve_cors_origin(request_origin):
     if (
         cleaned in ALLOWED_ORIGINS
         or (extra_origin and cleaned == extra_origin)
-        or cleaned.endswith(".run.app")
-        or cleaned.endswith(".trycloudflare.com")
-        or cleaned.endswith(".onrender.com")
         or cleaned.startswith("http://localhost:")
         or cleaned.startswith("http://127.0.0.1:")
     ):

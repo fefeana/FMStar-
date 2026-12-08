@@ -1,38 +1,28 @@
-#!/bin/bash
-# push_to_github.sh - أداة الرفع الآمن باستخدام المفاتيح المؤقتة (GitHub Temporary Tokens)
-set -e
+#!/usr/bin/env bash
+# Safe branch push helper. Authentication must already be configured with gh or git.
+set -euo pipefail
 
-REPO="$1"
-TOKEN="$2"
-COMMIT_MSG="${3:-Update FMStar AI Studio & Standby Layers}"
-
-if [ -z "$REPO" ] || [ -z "$TOKEN" ]; then
-    echo "=========================================================="
-    echo "🔐 نظام الرفع الآمن بالمفاتيح المؤقتة (GitHub Temporary PAT)"
-    echo "=========================================================="
-    echo "الاستخدام:"
-    echo "  ./push_to_github.sh <username/repo> <temporary_token> [commit_message]"
-    echo ""
-    echo "مثال:"
-    echo "  ./push_to_github.sh 'username/fmstar-ai' 'github_pat_xxxx' 'تحديث جديد'"
-    echo "=========================================================="
-    exit 1
+TARGET_BRANCH="${1:-FMStar--v2}"
+if [[ "$TARGET_BRANCH" != "FMStar--v2" ]]; then
+  echo "رفض الرفع: هذا المستودع يعتمد FMStar--v2 للتطوير؛ main محمي من هذا السكربت."
+  exit 1
 fi
 
-# تنظيف اسم المستودع في حال تم إدخال رابط كامل
-CLEAN_REPO=$(echo "$REPO" | sed -E "s/https:\/\/.*@//; s/https:\/\///; s/git@github.com://; s/\.git$//; s/github\.com\///")
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "Run this script from inside the FMStar Git working tree."
+  exit 1
+fi
 
-echo "📦 تجهيز الـ Commit والملفات..."
-git config --global --add safe.directory /app/applet 2>/dev/null || true
-git add .
-git commit -m "$COMMIT_MSG" 2>/dev/null || true
+CURRENT_BRANCH="$(git branch --show-current)"
+if [[ "$CURRENT_BRANCH" != "$TARGET_BRANCH" ]]; then
+  echo "رفض الرفع: الفرع الحالي ($CURRENT_BRANCH) لا يطابق الفرع المطلوب ($TARGET_BRANCH)."
+  exit 1
+fi
 
-echo "🚀 جاري الرفع إلى GitHub (${CLEAN_REPO}) عبر المفتاح المؤقت..."
-git push "https://x-access-token:${TOKEN}@github.com/${CLEAN_REPO}.git" main:main
+if ! git diff --cached --quiet; then
+  echo "هناك تغييرات staged غير ملتزمة. أنشئ commit وراجعه أولاً."
+  exit 1
+fi
 
-echo "🔒 تنظيف ومسح المفتاح المؤقت من تكوين Git..."
-git remote remove origin 2>/dev/null || true
-git remote add origin "https://github.com/${CLEAN_REPO}.git"
-
-unset TOKEN
-echo "✅ تم الرفع بنجاح! وتم مسح المفتاح المؤقت فوراً دون حفظه في أي مكان."
+echo "Pushing the existing HEAD to origin/$TARGET_BRANCH (no token arguments, no auto-commit)."
+git push origin "HEAD:$TARGET_BRANCH"

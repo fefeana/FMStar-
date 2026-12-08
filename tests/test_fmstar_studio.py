@@ -90,6 +90,21 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertIn(resp.status, (200, 204))
         self.assertEqual(allow_origin, "https://fefeana.github.io")
 
+    def test_cors_rejects_unlisted_hosted_subdomain(self):
+        import server_3000
+        from unittest.mock import patch
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ALLOWED_ORIGIN", None)
+            self.assertEqual(
+                server_3000.resolve_cors_origin("https://untrusted.onrender.com"),
+                "https://fefeana.github.io",
+            )
+            self.assertEqual(
+                server_3000.resolve_cors_origin("https://fefeana.github.io"),
+                "https://fefeana.github.io",
+            )
+
     def test_v1_generate_empty_prompt_returns_400(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request(

@@ -44,5 +44,22 @@ jobs:
           Path("/tmp/fmstar-agent-chat.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/fmstar-agent-chat.js
+      - name: Check primary Studio scripts and MCP JSON
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          json.loads(Path("mcp.json").read_text(encoding="utf-8"))
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = [item for item in re.findall(r"<script\\b[^>]*>(.*?)</script>", html, flags=re.I | re.S) if item.strip()]
+          if not scripts:
+              raise SystemExit("No inline JavaScript found in root index.html")
+          for index, script in enumerate(scripts):
+              Path(f"/tmp/fmstar-index-{index}.js").write_text(script, encoding="utf-8")
+          print(f"Validated MCP JSON and extracted {len(scripts)} primary UI scripts.")
+          PY
+          for script in /tmp/fmstar-index-*.js; do node --check "$script"; done
       - name: Run backend and integration tests
         run: python -m unittest discover -s tests -p "test_fmstar_studio.py" -v
