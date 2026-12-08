@@ -32,7 +32,7 @@ create table public.creations (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  foreign key (project_id, owner_id) references public.projects(id, owner_id) on delete set null
+  foreign key (project_id, owner_id) references public.projects(id, owner_id) on delete set null (project_id)
 );
 
 create table public.assets (
@@ -72,7 +72,7 @@ create table public.generation_jobs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (id, owner_id),
-  foreign key (project_id, owner_id) references public.projects(id, owner_id) on delete set null
+  foreign key (project_id, owner_id) references public.projects(id, owner_id) on delete set null (project_id)
 );
 
 create table public.job_events (
@@ -250,7 +250,10 @@ grant select, insert, update, delete on public.assets to authenticated;
 grant select, insert, update, delete on public.generation_jobs to authenticated;
 grant select, insert on public.job_events to authenticated;
 grant select on public.library_items to authenticated;
-revoke all on public.provider_connections from anon, authenticated;
+revoke all on public.profiles, public.projects, public.creations, public.assets,
+  public.generation_jobs, public.job_events, public.library_items,
+  public.provider_connections from anon;
+revoke all on public.provider_connections from authenticated;
 
 grant all on public.profiles, public.projects, public.creations, public.assets,
   public.generation_jobs, public.job_events, public.library_items,
