@@ -16,7 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DEFAULT_OMNIROUTE_LOCAL = "http://localhost:20128"
+DEFAULT_OMNIROUTE_LOCAL = (os.getenv("OMNIROUTE_LOCAL_URL") or "").strip().rstrip("/")
 
 AGENT_MODELS = {
     "auto": os.getenv("OMNIROUTE_MODEL", "gemini-2.5-flash"),
@@ -129,10 +129,10 @@ def _try_omniroute(prompt_text: str, agent: str = "auto", system_text: str = "",
     model_name = (os.getenv("OMNIROUTE_MODEL") or AGENT_MODELS.get(agent, "gemini-2.5-flash")).strip()
 
     urls_to_try = []
-    if env_url and (omni_key or env_url == DEFAULT_OMNIROUTE_LOCAL):
-        urls_to_try.append((env_url, omni_key or "cli-anything-local", "omniroute" if omni_key else "omniroute-local"))
+    if env_url and omni_key:
+        urls_to_try.append((env_url, omni_key, "omniroute"))
     if DEFAULT_OMNIROUTE_LOCAL and DEFAULT_OMNIROUTE_LOCAL != env_url:
-        urls_to_try.append((DEFAULT_OMNIROUTE_LOCAL, omni_key or "cli-anything-local", "omniroute-local"))
+        urls_to_try.append((DEFAULT_OMNIROUTE_LOCAL, omni_key or "local", "omniroute-local"))
 
     attempts = []
     payload = json.dumps({
@@ -301,12 +301,7 @@ def run_bridge(
 
     diagnostics = []
 
-    res, cli_diag = _try_cli_agent(clean_prompt, agent=normalized_agent, system_text=system_text)
-    diagnostics.extend(cli_diag)
-    if res:
-        res["diagnostics"] = diagnostics
-        return res
-
+    # Prefer configured cloud providers in hosted environments; local CLIs are fallback only.
     res, omni_diag = _try_omniroute(clean_prompt, agent=normalized_agent, system_text=system_text)
     diagnostics.extend(omni_diag)
     if res:
@@ -315,6 +310,12 @@ def run_bridge(
 
     res, api_diag = _try_direct_env_apis(clean_prompt, agent=normalized_agent, system_text=system_text)
     diagnostics.extend(api_diag)
+    if res:
+        res["diagnostics"] = diagnostics
+        return res
+
+    res, cli_diag = _try_cli_agent(clean_prompt, agent=normalized_agent, system_text=system_text)
+    diagnostics.extend(cli_diag)
     if res:
         res["diagnostics"] = diagnostics
         return res
@@ -375,7 +376,7 @@ def audit_project():
 
 
 def health_status():
-    omni_url = (os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or DEFAULT_OMNIROUTE_LOCAL).strip()
+    omni_url = (os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or DEFAULT_OMNIROUTE_LOCAL or "not configured").strip()
     return {
         "status": "ok",
         "mode": "cli-anything-free-bridge",
