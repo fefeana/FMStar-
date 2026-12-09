@@ -341,10 +341,16 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
 # --- END FMSTAR API V1 GATEWAY ---
 
 def get_mcp_config():
+    try:
+        from scripts.provider_auth import provider_status
+        providers = provider_status()
+    except Exception:
+        providers = {}
     return {
         "mcp_enabled": os.getenv("MCP_ENABLED", "true").strip().lower() == "true",
         "mcp_eagle_superstars": os.getenv("MCP_EAGLE_SUPERSTARS", "true").strip().lower() == "true",
         "mcp_server_url": (os.getenv("MCP_SERVER_URL") or "").strip(),
+        "providers": providers,
     }
 
 class ThreadingSimpleServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
