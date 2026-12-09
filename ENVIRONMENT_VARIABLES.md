@@ -12,6 +12,11 @@
 | `OMNIROUTE_API_KEY`, `OMNIROUTE_MODEL` | أسماء توافق قديمة | بديل | تستخدم عند غياب أسماء OMNIROOT. |
 | `FMSTAR_MCP_COMPUTE_URL` | عنوان خادم MCP بعيد يوفر أدوات معالجة موثقة | اختياري | يتطلب HTTPS. عنوان الخادم وحده لا يثبت وجود GPU أو موارد مجانية. |
 | `FMSTAR_MCP_COMPUTE_TOKEN` | Bearer token لخادم MCP الخاص بالمعالجة | حسب المزود | سرّ خادمي فقط؛ لا ترسله في GitHub أو المحادثة. |
+| `FMSTAR_MUNSIT_MCP_URL` | عنوان MCP إقليمي لمونسيت | اختياري | يجب أن يبقى ضمن نطاقات Munsit الرسمية. |
+| `FMSTAR_MUNSIT_MCP_ACCESS_TOKEN` | OAuth access token لمونسيت | حسب المزود | سر خادمي فقط؛ لا يوجد refresh-token flow بعد. |
+| `FMSTAR_VIDEO_RENDER_MCP_URL` | عنوان Video Render MCP | اختياري | يقبل المضيف المعتمد فقط. |
+| `FMSTAR_VIDEO_RENDER_TOKEN` | Bearer token لـ Video Render | حسب المزود | سر خادمي فقط؛ لا تضعه في Git أو الواجهة. |
+| `FMSTAR_FFMPEG_BIN` / `FMSTAR_FFPROBE_BIN` | مسارا أدوات الرندر والتحقق | اختياري | يجب أن تكون الأدوات مثبتة على عامل الوسائط. |
 | `GEMINI_API_KEY` | اتصال Gemini مباشر احتياطي | اختياري | لا حاجة له إذا كانت الطلبات تمر عبر OmniRoute. |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | موصلات مباشرة احتياطية | اختياري | فعّلها فقط عند الحاجة. |
 | `SECRET_KEY` / `FMSTAR_SECRET_KEY` | حماية الجلسات والعمليات الخلفية | حسب الخدمة | استخدم قيمة عشوائية قوية في بيئة الاستضافة فقط. |
