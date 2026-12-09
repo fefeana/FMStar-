@@ -715,14 +715,17 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                         f"لك في القلب معزة وعزيمة تطيب وتصايب\n"
                         f"عسى أيامك هنا وسعادة وما تفارقها الرغائب!\n"
                         f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                        f"🎵 اللحن والستايل: {style_str} مدمج بتقنية Omni-Root\n"
+                        f"🎵 النمط الموسيقي المطلوب: {style_str}\n"
                         f"✨ {details if details else 'أجمل التهاني القلبية'}"
                     )
                     res_data = {
-                        "status": "success",
+                        "status": "draft_ready",
+                        "ok": True,
+                        "artifact_type": "dedication_lyrics_template",
+                        "media_status": "text_only",
+                        "notice": "هذه مسودة نصية محلية؛ لم يتم إنشاء ملف صوتي أو فيديو.",
                         "lyrics": lyrics,
-                        "result": lyrics,
-                        "media_url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+                        "result": lyrics
                     }
                 else:
                     from poetry_engine import generate_poetry_recitation
@@ -823,29 +826,15 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 ratio = data.get('ratio', '16:9')
                 profile = data.get('dsp_profile', 'hybrid')
 
-                # Execute audio DSP pipeline
-                try:
-                    subprocess.run(
-                        ["python3", "fmstar-project/ltx_dsp_engine.py", "--prompt", prompt, "--ratio", ratio, "--profile", profile],
-                        capture_output=True,
-                        text=True,
-                        timeout=5
-                    )
-                except Exception:
-                    pass
-
-                video_url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-                share_data = generate_shareable_creation(prompt, video_url)
-
-                response_data = {
-                    "status": "success",
-                    "video_url": video_url,
-                    "dsp_applied": f"{profile.capitalize()} Studio DSP Profile Active",
+                self._send_json(503, {
+                    "ok": False,
+                    "status": "provider_unavailable",
+                    "video_url": None,
+                    "prompt": prompt,
+                    "requested_profile": profile,
                     "aspect_ratio": ratio,
-                    "timestamp": int(time.time()),
-                    "share_data": share_data
-                }
-                self._send_json(200, response_data)
+                    "notice": "محرك LTX الموجود حالياً لا ينفذ توليد فيديو فعلياً على هذه الخدمة. لم يتم إنشاء ملف تجريبي أو رابط وهمي."
+                })
             except Exception as e:
                 self._send_json(500, {"status": "error", "error": str(e)})
             return
@@ -982,7 +971,10 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 if not isinstance(req_data, dict):
                     req_data = {}
                 title = req_data.get('title', 'إبداع صوت الأثير الجديد')
-                audio_url = req_data.get('audio_url', 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4')
+                audio_url = req_data.get('audio_url')
+                if not isinstance(audio_url, str) or not audio_url.strip():
+                    self._send_json(400, {"ok": False, "error": "audio_url must reference a real generated media asset."})
+                    return
 
                 share_res = generate_shareable_creation(title, audio_url)
                 self._send_json(200, share_res)
@@ -1149,12 +1141,13 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
             if path_only == '/api/v1/config/status':
                 kimi_key = os.getenv("KIMI_API_KEY", "")
-                bridge_url = os.getenv("LTX_BRIDGE_URL", "http://localhost:8001")
+                bridge_url = os.getenv("LTX_BRIDGE_URL", "").strip()
                 self._send_json(200, {
                     "kimi_configured": bool(kimi_key),
-                    "bridge_url": bridge_url,
-                    "status": "online",
-                    "database": bool(os.getenv("SUPABASE_DB_URL"))
+                    "bridge_configured": bool(bridge_url),
+                    "bridge_url": bridge_url or None,
+                    "database_configured": bool(os.getenv("SUPABASE_DB_URL")),
+                    "status": "configuration_checked"
                 })
                 return
 
@@ -1173,32 +1166,13 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
                 self.end_headers()
 
-                # 1. إرسال حدث البدء اللحظي
-                initial_payload = json.dumps({"status": "starting", "progress": 0, "message": f"Initiating LTX-2.5 core sequence for '{prompt}'..."})
-                self.wfile.write(f"event: progress\ndata: {initial_payload}\n\n".encode('utf-8'))
-                self.wfile.flush()
-                time.sleep(0.05)
-
-                # 2. ضخ مراحل المعالجة المباشرة بدون تأخير
-                for progress in range(25, 101, 25):
-                    payload = json.dumps({
-                        "status": "processing",
-                        "progress": progress,
-                        "frame_rendered": int(progress * 1.2),
-                        "audio_synced": True if progress > 40 else False
-                    })
-                    self.wfile.write(f"event: progress\ndata: {payload}\n\n".encode('utf-8'))
-                    self.wfile.flush()
-                    time.sleep(0.08)
-
-                # 3. حدث الإكمال النهائي
-                completed_payload = json.dumps({
-                    "status": "completed",
-                    "progress": 100,
-                    "stream_url": "/media/outputs/generated_track.mp4",
-                    "message": "Stream synthesis successful."
-                })
-                self.wfile.write(f"event: complete\ndata: {completed_payload}\n\n".encode('utf-8'))
+                unavailable_payload = json.dumps({
+                    "status": "provider_unavailable",
+                    "progress": 0,
+                    "stream_url": None,
+                    "message": "لم يتم بدء المعالجة؛ لا يوجد محرك فيديو فعلي مربوط بنقطة البث هذه بعد."
+                }, ensure_ascii=False)
+                self.wfile.write(f"event: error\ndata: {unavailable_payload}\n\n".encode('utf-8'))
                 self.wfile.flush()
                 return
 
