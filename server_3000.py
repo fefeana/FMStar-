@@ -143,10 +143,10 @@ def _omniroute_chat(
             system_text=system_text,
         )
 
-    base_url = (os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip("/")
-    omni_key = (os.getenv("OMNIROUTE_API_KEY") or "").strip()
+    base_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip("/")
+    omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
     gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
-    model_name = (os.getenv("OMNIROUTE_MODEL") or "gemini-2.5-flash").strip()
+    model_name = (os.getenv("OMNIROOT_MODEL") or os.getenv("OMNIROUTE_MODEL") or "gemini-2.5-flash").strip()
 
     diagnostics = []
     if base_url and omni_key:
@@ -223,7 +223,7 @@ def _omniroute_chat(
         "provider": "studio-local",
         "agent": agent,
         "preview": f"مسودة استوديو FMStar جاهزة للمعاينة:\n{prompt_text}",
-        "note": "اضبط OMNIROUTE_BASE_URL و OMNIROUTE_API_KEY (أو GEMINI_API_KEY) في بيئة السيرفر لتفعيل التوليد الخارجي المباشر.",
+        "note": "لم يتوفر مزود توليد حي. اضبط OMNIROOT_BASE_URL وOMNIROOT_API_KEY في بيئة خادم FMStar، أو استخدم أسماء OMNIROUTE القديمة للتوافق.",
         "diagnostics": diagnostics,
     }
 
@@ -249,7 +249,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
         _store_task(task_id, task_entry)
         result = _omniroute_chat(prompt, system_text=system_prompt, agent=agent, mode=mode)
         with _FMSTAR_TASKS_LOCK:
-            task_entry["status"] = "completed" if result.get("ok") else "failed"
+            task_entry["status"] = "completed" if result.get("ok") and not result.get("degraded") else ("degraded" if result.get("degraded") else "failed")
             task_entry["result"] = result
         return 200, {
             "ok": result.get("ok", True),
@@ -1034,7 +1034,9 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                     "bridge": bridge_info,
                     "service": "fmstar-backend-v2",
                     "engine": "FMStar Hybrid Gateway",
-                    "omniroute_configured": bool((os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROUTE_API_KEY") or "").strip()),
+                    "omniroute_configured": bool((os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()),
+                    "omniroot_configured": bool((os.getenv("OMNIROOT_BASE_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or "").strip()),
+                    "omniroot_model": (os.getenv("OMNIROOT_MODEL") or os.getenv("OMNIROUTE_MODEL") or "auto").strip(),
                     "gemini_configured": bool((os.getenv("GEMINI_API_KEY") or "").strip())
                 })
                 return
