@@ -16,7 +16,7 @@ class ProviderAuthTests(unittest.TestCase):
         self.assertNotIn("test-oauth-token", repr(config))
 
     def test_rejects_unapproved_host_and_plain_http(self):
-        for url in ("https://evil.example/mcp", "http://mcp.munsit.com/mcp"):
+        for url in ("https://evil.example/mcp", "http://mcp.munsit.com/mcp", "https://mcp.munsit.com/other"):
             with self.subTest(url=url), self.assertRaises(ProviderAuthError):
                 resolve_mcp_provider("munsit", {"FMSTAR_MUNSIT_MCP_URL": url})
 
