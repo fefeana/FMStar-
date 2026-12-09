@@ -625,7 +625,8 @@
         reqPayload.reference_image = this._referenceImage || window.fmstarReferenceImageData;
       }
       const cacheKey = JSON.stringify({ endpoints, payload: reqPayload });
-      const cached = getCache(cacheKey);
+      const hasReferenceImage = Boolean(reqPayload.reference_image);
+      const cached = hasReferenceImage ? null : getCache(cacheKey);
       if (cached && !options.bypassCache) {
         recordTelemetry("cache_hit", { endpoints: endpoints[0] });
         return Object.assign({ _fromCache: true }, cached);
@@ -635,7 +636,7 @@
         try {
           const baseUrl = typeof window.fmstarApiUrl === "function" ? window.fmstarApiUrl(ep) : ep;
           const data = await fetchWithSelfHeal(baseUrl, reqPayload, 1, options.timeoutMs || 20000);
-          if (data && data.ok !== false && !data.degraded) {
+          if (data && data.ok !== false && !data.degraded && !hasReferenceImage) {
             setCache(cacheKey, data);
           }
           recordTelemetry("success", { endpoint: ep });
@@ -699,6 +700,20 @@
       textNode.textContent = String(previewText);
       previewEl.appendChild(textNode);
 
+      const videoUrl = result.video_url;
+      if (isSafeMediaUrl(videoUrl)) {
+        const videoEl = document.createElement("video");
+        videoEl.controls = true;
+        videoEl.playsInline = true;
+        videoEl.preload = "metadata";
+        videoEl.src = videoUrl;
+        videoEl.style.marginTop = "10px";
+        videoEl.style.width = "100%";
+        videoEl.style.maxHeight = "420px";
+        videoEl.style.borderRadius = "12px";
+        previewEl.appendChild(videoEl);
+      }
+
       const mediaUrl = result.audio_url || result.url;
       if (isSafeMediaUrl(mediaUrl)) {
         const audioEl = document.createElement("audio");
@@ -710,12 +725,16 @@
       }
     }
 
-    const hasPreview = Boolean(previewText && !result.selfHealed && !result.degraded && result.ok !== false);
+    const hasPreview = Boolean(
+      (result.video_url && isSafeMediaUrl(result.video_url)) ||
+      (previewText && !result.selfHealed && !result.degraded && result.ok !== false)
+    );
     if (downloadEl && hasPreview) {
       downloadEl.removeAttribute("disabled");
       downloadEl.disabled = false;
       downloadEl.dataset.ready = "1";
       downloadEl.dataset.previewText = String(previewText);
+      downloadEl.dataset.mediaUrl = isSafeMediaUrl(result.video_url) ? result.video_url : "";
       downloadEl.dataset.payload = JSON.stringify(result);
     }
 
@@ -789,6 +808,12 @@
     window.fmstarHandleRefImage = function(input) {
       const file = input && input.files && input.files[0];
       if (!file) return;
+      if (!/^image\/(png|jpeg|webp)$/i.test(file.type) || file.size > 5 * 1024 * 1024) {
+        window.fmstarReferenceImageData = null;
+        if (refLabel) refLabel.textContent = "اختر PNG أو JPEG أو WebP بحجم أقل من 5 MiB";
+        input.value = "";
+        return;
+      }
       const reader = new FileReader();
       reader.onload = function(e) {
         window.fmstarReferenceImageData = e.target.result;
@@ -815,7 +840,7 @@
         const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
         if (typeof window.fmstarGenerateAndPreview === "function") {
           await window.fmstarGenerateAndPreview(
-            { prompt: promptVal, agent: agentVal },
+            { prompt: promptVal, agent: agentVal, mode: window.fmstarReferenceImageData ? "فيديو" : "studio" },
             {
               endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
               previewSelector: "#fmstar-live-preview",
@@ -828,7 +853,17 @@
 
     if (dlBtn) {
       dlBtn.addEventListener("click", () => {
-        if (dlBtn.dataset.ready !== "1" || !dlBtn.dataset.previewText) return;
+        if (dlBtn.dataset.ready !== "1") return;
+        if (dlBtn.dataset.mediaUrl) {
+          const videoLink = document.createElement("a");
+          videoLink.href = dlBtn.dataset.mediaUrl;
+          videoLink.download = "fmstar-short-video.mp4";
+          document.body.appendChild(videoLink);
+          videoLink.click();
+          videoLink.remove();
+          return;
+        }
+        if (!dlBtn.dataset.previewText) return;
         const blob = new Blob([dlBtn.dataset.previewText], { type: "text/plain;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
