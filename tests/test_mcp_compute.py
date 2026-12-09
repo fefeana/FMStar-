@@ -12,6 +12,7 @@ class MCPComputeClientTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.requests = []
+        cls.auth_headers = []
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_args):
@@ -21,6 +22,7 @@ class MCPComputeClientTests(unittest.TestCase):
                 length = int(self.headers.get("Content-Length", "0"))
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
                 MCPComputeClientTests.requests.append((payload, self.headers.get("Mcp-Session-Id")))
+                MCPComputeClientTests.auth_headers.append((self.headers.get("Authorization"), self.headers.get("x-api-key")))
                 if payload.get("method") == "initialize":
                     response = {"jsonrpc": "2.0", "id": payload["id"], "result": {"protocolVersion": "2025-11-25", "capabilities": {"tools": {}}, "serverInfo": {"name": "test-compute", "version": "1"}}}
                 elif payload.get("method") == "tools/list":
@@ -66,6 +68,19 @@ class MCPComputeClientTests(unittest.TestCase):
         call = [item[0] for item in self.requests if item[0].get("method") == "tools/call"][-1]
         self.assertEqual(call["params"]["name"], "render_video")
         self.assertEqual(call["params"]["arguments"]["prompt"], "A test clip")
+
+    def test_sends_explicit_provider_auth_header(self):
+        self.auth_headers.clear()
+        client = MCPStreamableHTTPClient(url=self.url, headers={"x-api-key": "test-provider-key"})
+        client.list_tools()
+        self.assertTrue(self.auth_headers)
+        self.assertEqual(self.auth_headers[-1][1], "test-provider-key")
+
+    def test_rejects_unapproved_auth_headers_and_crlf(self):
+        with self.assertRaises(MCPError):
+            MCPStreamableHTTPClient(url=self.url, headers={"X-FMStar-Admin": "no"})
+        with self.assertRaises(MCPError):
+            MCPStreamableHTTPClient(url=self.url, headers={"Authorization": "Bearer ok\\r\\nX-Evil: yes"})
 
     def test_rejects_remote_http_endpoint(self):
         with self.assertRaises(MCPError):
