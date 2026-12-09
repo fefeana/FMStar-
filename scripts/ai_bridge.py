@@ -301,14 +301,15 @@ def run_bridge(
 
     diagnostics = []
 
-    res, cli_diag = _try_cli_agent(clean_prompt, agent=normalized_agent, system_text=system_text)
-    diagnostics.extend(cli_diag)
+    # OmniRoot is the primary routing gateway when configured; local CLIs are fallback only.
+    res, omni_diag = _try_omniroute(clean_prompt, agent=normalized_agent, system_text=system_text)
+    diagnostics.extend(omni_diag)
     if res:
         res["diagnostics"] = diagnostics
         return res
 
-    res, omni_diag = _try_omniroute(clean_prompt, agent=normalized_agent, system_text=system_text)
-    diagnostics.extend(omni_diag)
+    res, cli_diag = _try_cli_agent(clean_prompt, agent=normalized_agent, system_text=system_text)
+    diagnostics.extend(cli_diag)
     if res:
         res["diagnostics"] = diagnostics
         return res
