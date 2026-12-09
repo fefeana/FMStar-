@@ -49,11 +49,12 @@ async def generate_content(req: GenerateRequest):
         raise HTTPException(status_code=400, detail="Prompt is empty")
 
     return {
-        "status": "success",
-        "routing": "OmniRoute Multi-Model Dynamic Engine",
-        "selected_model": "Gemini 2.5 Flash / High-Speed Free Route",
+        "status": "draft_ready",
+        "routing": "OmniRoute prompt-planning gateway",
         "original_prompt": req.prompt,
-        "optimized_prompt": f"تمت المعالجة بنجاح عبر OmniRoute! النص: {req.prompt}",
-        "dsp_applied": f"Applied {req.dsp_profile} profile",
-        "direct_stream_url": "https://www.w3schools.com/html/mov_bbb.mp4"
+        "optimized_prompt": f"مسودة موجه إنتاج أولية: {req.prompt}",
+        "dsp_profile_requested": req.dsp_profile,
+        "media_status": "awaiting_video_provider",
+        "direct_stream_url": None,
+        "notice": "لم يتم توليد فيديو فعلي؛ يلزم مزود فيديو متصل."
     }
