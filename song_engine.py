@@ -1,18 +1,14 @@
-# song_engine.py - محرك إنتاج الأغاني والألحان الموسيقية
-import os
-import time
+"""Song-generation adapter.
 
-def generate_song_music(text: str) -> str:
-    """
-    توجيه الكلمات إلى محرك الألحان وتوليد الأغنية الكاملة
-    """
-    timestamp = int(time.time())
-    filename = f"song_{timestamp}.mp3"
-    
-    os.makedirs("/public", exist_ok=True)
-    audio_path = os.path.join("/public", filename)
-    
-    with open(audio_path, "wb") as f:
-        f.write(b"ID3\x03\x00\x00\x00\x00\x00\x00")
-        
-    return filename
+No provider is wired in this module yet. Returning None is intentional: a
+placeholder ID3 header is not an audio file and must never be advertised as
+a successful generation.
+"""
+from typing import Optional
+
+
+def generate_song_music(text: str) -> Optional[str]:
+    if not isinstance(text, str) or not text.strip():
+        return None
+    # A real music provider adapter must be configured before this returns a file.
+    return None
