@@ -17,6 +17,7 @@
 | `FMSTAR_VIDEO_RENDER_MCP_URL` | عنوان Video Render MCP | اختياري | يقبل المضيف المعتمد فقط. |
 | `FMSTAR_VIDEO_RENDER_TOKEN` | Bearer token لـ Video Render | حسب المزود | سر خادمي فقط؛ لا تضعه في Git أو الواجهة. |
 | `FMSTAR_FFMPEG_BIN` / `FMSTAR_FFPROBE_BIN` | مسارا أدوات الرندر والتحقق | اختياري | يجب أن تكون الأدوات مثبتة على عامل الوسائط. |
+| `FMSTAR_ENABLE_LOCAL_MEDIA_RENDER` | تفعيل رندر FFmpeg المحلي | افتراضي false | فعّله فقط على عامل وسائط مخصص أو بيئة محلية؛ لا تفعّله على Render Free. |
 | `GEMINI_API_KEY` | اتصال Gemini مباشر احتياطي | اختياري | لا حاجة له إذا كانت الطلبات تمر عبر OmniRoute. |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | موصلات مباشرة احتياطية | اختياري | فعّلها فقط عند الحاجة. |
 | `SECRET_KEY` / `FMSTAR_SECRET_KEY` | حماية الجلسات والعمليات الخلفية | حسب الخدمة | استخدم قيمة عشوائية قوية في بيئة الاستضافة فقط. |
