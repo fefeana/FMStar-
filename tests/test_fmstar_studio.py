@@ -20,6 +20,10 @@ class FMStarStudioTests(unittest.TestCase):
         cls.port = _get_free_port()
         env = os.environ.copy()
         env["PORT"] = str(cls.port)
+        env.pop("OMNIROOT_BASE_URL", None)
+        env.pop("OMNIROOT_API_KEY", None)
+        env.pop("OMNIROOT_MODEL", None)
+        env.pop("OMNIROOT_LOCAL_URL", None)
         env.pop("OMNIROUTE_BASE_URL", None)
         env.pop("OMNIROUTE_CLOUD_URL", None)
         env.pop("OMNIROUTE_API_KEY", None)
@@ -105,6 +109,21 @@ class FMStarStudioTests(unittest.TestCase):
                 "https://fefeana.github.io",
             )
 
+    def test_main_generator_does_not_claim_generation_without_provider(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request(
+            "POST",
+            "/api/generate",
+            body=json.dumps({"prompt": "فيلم قصير عن الأمل", "tool": "فيديو", "mode": "فيديو"}),
+            headers={"Content-Type": "application/json", "Origin": "https://fefeana.github.io"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 503)
+        self.assertFalse(data.get("ok"))
+        self.assertEqual(data.get("status"), "provider_unavailable")
+
     def test_v1_generate_empty_prompt_returns_400(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request(
@@ -161,6 +180,7 @@ class FMStarStudioTests(unittest.TestCase):
         import threading
 
         seen_paths = []
+        seen_payloads = []
 
         class MockOmniRoute(http.server.BaseHTTPRequestHandler):
             def log_message(self, format, *args):
@@ -169,7 +189,7 @@ class FMStarStudioTests(unittest.TestCase):
             def do_POST(self):
                 seen_paths.append(self.path)
                 length = int(self.headers.get("Content-Length", 0))
-                self.rfile.read(length)
+                seen_payloads.append(json.loads(self.rfile.read(length).decode("utf-8")))
                 if self.path == "/v1/chat/completions":
                     body = json.dumps({
                         "model": "mock-omni",
@@ -192,8 +212,12 @@ class FMStarStudioTests(unittest.TestCase):
         env = os.environ.copy()
         test_port = _get_free_port()
         env["PORT"] = str(test_port)
-        env["OMNIROUTE_BASE_URL"] = f"http://127.0.0.1:{mock_port}/v1"
-        env["OMNIROUTE_API_KEY"] = "test-omni-key"
+        env.pop("OMNIROUTE_BASE_URL", None)
+        env.pop("OMNIROUTE_CLOUD_URL", None)
+        env.pop("OMNIROUTE_API_KEY", None)
+        env["OMNIROOT_BASE_URL"] = f"http://127.0.0.1:{mock_port}/v1"
+        env["OMNIROOT_API_KEY"] = "test-omni-key"
+        env["OMNIROOT_MODEL"] = "mock-omni"
         proc = subprocess.Popen(
             [sys.executable, "server_3000.py"],
             stdout=subprocess.PIPE,
@@ -221,7 +245,7 @@ class FMStarStudioTests(unittest.TestCase):
             conn.request(
                 "POST",
                 "/api/v1/studio/generate",
-                body=json.dumps({"prompt": "اختبار"}),
+                body=json.dumps({"prompt": "اختبار", "mode": "فيديو", "tool": "فيديو"}),
                 headers={"Content-Type": "application/json"},
             )
             resp = conn.getresponse()
@@ -231,6 +255,8 @@ class FMStarStudioTests(unittest.TestCase):
             self.assertTrue(data.get("ok"))
             self.assertEqual(data.get("provider"), "omniroute")
             self.assertEqual(data.get("preview"), "معاينة حية من OmniRoute")
+            self.assertEqual(seen_payloads[0].get("model"), "mock-omni")
+            self.assertIn("حزمة إنتاج فيديو", seen_payloads[0]["messages"][0]["content"])
 
             # Verify the mobile/global-studio chat endpoint reaches the configured
             # provider bridge for every selectable agent, not only the v1 generator.
@@ -271,7 +297,8 @@ class FMStarStudioTests(unittest.TestCase):
         backend_port = _get_free_port()
         env = os.environ.copy()
         env["PORT"] = str(backend_port)
-        for key in ("OMNIROUTE_BASE_URL", "OMNIROUTE_CLOUD_URL", "OMNIROUTE_API_KEY",
+        for key in ("OMNIROOT_BASE_URL", "OMNIROOT_API_KEY", "OMNIROOT_MODEL", "OMNIROOT_LOCAL_URL",
+                    "OMNIROUTE_BASE_URL", "OMNIROUTE_CLOUD_URL", "OMNIROUTE_API_KEY",
                     "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
             env.pop(key, None)
         proc = subprocess.Popen(
