@@ -235,7 +235,17 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
             return 400, {"ok": False, "error": "prompt is required"}
         agent = sanitize_text_input(str(body_data.get("agent") or "auto")).lower() or "auto"
         mode = sanitize_text_input(str(body_data.get("mode") or body_data.get("tool") or "studio")) or "studio"
-        system_prompt = sanitize_text_input(str(body_data.get("system") or ""))[:1000] or "You are FMStar AI Studio creative assistant."
+        system_prompt = sanitize_text_input(str(body_data.get("system") or ""))[:1000]
+        if not system_prompt:
+            mode_key = (mode or "").strip().lower()
+            if mode_key in ("فيديو", "video", "film", "cinematic"):
+                system_prompt = "أنت مخرج ومنتج فيديو محترف في FMStar. حوّل الفكرة إلى حزمة إنتاج فيديو عملية بالعربية: عنوان، ملخص، سيناريو، تقسيم مشاهد مرقم مع المدة، وصف بصري، حركة الكاميرا والشخصيات، الحوار والتعليق الصوتي، الموسيقى والمؤثرات، وموجهات توليد الصور والفيديو لكل مشهد. حافظ على اتساق الشخصيات. لا تدّعِ إنشاء ملف فيديو فعلي؛ أنت تُنتج خطة وسيناريو وموجهات قابلة للإرسال لمحرك فيديو."
+            elif mode_key in ("قصيدة", "poetry", "poem"):
+                system_prompt = "أنت شاعر عربي محترف. اكتب قصيدة أصلية متماسكة وجميلة وفق الفكرة والنمط واللهجة المطلوبة. تجنب الحشو والتكرار، وقدم عنواناً مناسباً."
+            elif mode_key in ("أغنية", "song", "music"):
+                system_prompt = "أنت كاتب أغانٍ ومنتج موسيقي. أنشئ كلمات أغنية أصلية منظمة إلى مقاطع ولازمة، ثم أضف وصفاً عملياً للحن والإيقاع والآلات والمزاج والأداء الصوتي. لا تدّعِ إنشاء ملف صوتي فعلي."
+            else:
+                system_prompt = "أنت مساعد إبداعي في استوديو FMStar. أنشئ مسودة أصلية مفيدة وفق نوع العمل المطلوب."
 
         task_id = str(uuid.uuid4())[:8]
         task_entry = {
