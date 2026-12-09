@@ -17,9 +17,13 @@ class MCPError(RuntimeError):
 
 
 class MCPStreamableHTTPClient:
-    def __init__(self, url=None, token=None, timeout=20):
+    def __init__(self, url=None, token=None, timeout=20, headers=None):
         self.url = (url or os.getenv("FMSTAR_MCP_COMPUTE_URL") or "").strip()
         self.token = (token or os.getenv("FMSTAR_MCP_COMPUTE_TOKEN") or "").strip()
+        self.extra_headers = dict(headers or {})
+        allowed_headers = {"authorization", "x-api-key"}
+        if any(str(name).lower() not in allowed_headers for name in self.extra_headers):
+            raise MCPError("Only provider authentication headers are accepted.")
         self.timeout = max(2, min(int(timeout), 90))
         self.session_id = None
         self.protocol_version = "2025-11-25"
@@ -57,6 +61,7 @@ class MCPStreamableHTTPClient:
         }
         if self.token:
             headers["Authorization"] = f"Bearer {self.token}"
+        headers.update(self.extra_headers)
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         if self.protocol_version:
@@ -146,8 +151,29 @@ class MCPStreamableHTTPClient:
         return result or {}
 
 
-def discover_compute_tools():
-    """Discover a configured server's tools without invoking any of them."""
+def discover_compute_tools(provider=None):
+    """Discover an explicitly selected provider; discovery never starts a job."""
+    if provider:
+        from scripts.provider_auth import ProviderAuthError, resolve_mcp_provider
+        try:
+            config = resolve_mcp_provider(provider)
+        except ProviderAuthError as exc:
+            raise MCPError(str(exc)) from exc
+        if not config.configured:
+            return {
+                "configured": False,
+                "provider": config.provider,
+                "tools": [],
+                "note": "Provider credentials are not configured in the server environment.",
+            }
+        client = MCPStreamableHTTPClient(url=config.url, headers=config.headers)
+        tools = client.list_tools()
+        return {
+            "configured": True,
+            "provider": config.provider,
+            "tools": tools,
+            "note": "Tool discovery only; no compute or media job was started.",
+        }
     url = (os.getenv("FMSTAR_MCP_COMPUTE_URL") or "").strip()
     if not url:
         return {"configured": False, "tools": [], "note": "No remote MCP compute endpoint configured."}
