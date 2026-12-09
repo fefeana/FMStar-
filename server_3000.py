@@ -1,4 +1,5 @@
 import http.server
+from pathlib import Path
 import socketserver
 import json
 import os
@@ -283,7 +284,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                     "status": "completed_with_local_motion",
                     "provider": media_result.get("renderer"),
                     "planning_provider": plan_result.get("provider") if isinstance(plan_result, dict) else None,
-                    "preview": plan_text or media_result.get("note", "تم تجهيز مقطع MP4."),
+                    "preview": media_result.get("note", "تم تجهيز مقطع MP4.") + (("\n\n" + plan_text) if plan_text else ""),
                     "video_url": media_result["video_url"],
                     "duration_seconds": media_result["duration_seconds"],
                     "width": media_result["width"],
