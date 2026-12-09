@@ -24,6 +24,8 @@ class MCPStreamableHTTPClient:
         allowed_headers = {"authorization", "x-api-key"}
         if any(str(name).lower() not in allowed_headers for name in self.extra_headers):
             raise MCPError("Only provider authentication headers are accepted.")
+        if any(not isinstance(value, str) or "\\r" in value or "\\n" in value for value in self.extra_headers.values()):
+            raise MCPError("Provider authentication header values must be safe strings.")
         self.timeout = max(2, min(int(timeout), 90))
         self.session_id = None
         self.protocol_version = "2025-11-25"
