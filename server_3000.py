@@ -638,34 +638,63 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                         self._send_json(400, {"error": "Invalid input data"}, strict_security=True)
                         return
 
-                    safe_tool = tool or 'أغنية / قصيدة'
-                    safe_dialect = dialect or 'سينمائي، ليلي'
+                    safe_tool = tool or "أغنية / قصيدة"
+                    safe_dialect = dialect or "سينمائي، ليلي"
+                    mode_key = (mode or safe_tool).strip().lower()
+                    if mode_key in ("فيديو", "video", "film", "cinematic"):
+                        system_text = "أنت مخرج ومنتج فيديو محترف في FMStar. حوّل الفكرة إلى حزمة إنتاج فيديو عملية بالعربية: عنوان، ملخص، سيناريو، تقسيم مشاهد مرقم مع المدة، وصف بصري، حركة الكاميرا والشخصيات، الحوار والتعليق الصوتي، الموسيقى والمؤثرات، وموجهات توليد الصور والفيديو لكل مشهد. حافظ على اتساق الشخصيات. لا تدّعِ إنشاء ملف فيديو فعلي؛ أنت تُنتج خطة وسيناريو وموجهات قابلة للإرسال لمحرك فيديو."
+                    elif mode_key in ("قصيدة", "poetry", "poem"):
+                        system_text = "أنت شاعر عربي محترف. اكتب قصيدة أصلية متماسكة وجميلة وفق الفكرة والنمط واللهجة المطلوبة. تجنب الحشو والتكرار، وقدم عنواناً مناسباً."
+                    elif mode_key in ("أغنية", "song", "music"):
+                        system_text = "أنت كاتب أغانٍ ومنتج موسيقي. أنشئ كلمات أغنية أصلية منظمة إلى مقاطع ولازمة، ثم أضف وصفاً عملياً للحن والإيقاع والآلات والمزاج والأداء الصوتي. لا تدّعِ إنشاء ملف صوتي فعلي."
+                    else:
+                        system_text = "أنت مساعد إبداعي في استوديو FMStar. أنشئ مسودة أصلية مفيدة وفق نوع العمل المطلوب."
+
                     bridge_res = _omniroute_chat(
                         f"الأداة: {safe_tool}\nالنمط: {safe_dialect}\nالفكرة: {prompt}",
-                        system_text="أنت مساعد إبداعي في استوديو FMStar لتأليف الشعر والأغاني والأفكار الفنية بالعربية بإيجاز وجودة عالية.",
+                        system_text=system_text,
                         agent=agent,
-                        mode=safe_tool,
+                        mode=mode_key,
                     )
-                    if bridge_res.get("ok") and not bridge_res.get("degraded") and bridge_res.get("preview"):
-                        generated_text = bridge_res["preview"]
+                    if not bridge_res.get("ok") or bridge_res.get("degraded") or not bridge_res.get("preview"):
+                        self._send_json(503, {
+                            "ok": False,
+                            "status": "provider_unavailable",
+                            "error": "لم يتم إنشاء المحتوى لأن اتصال OmniRoot أو مزود الذكاء الاصطناعي غير متاح حالياً. لم نعرض نتيجة وهمية.",
+                            "provider_status": bridge_res.get("provider", "unavailable"),
+                            "diagnostics": bridge_res.get("diagnostics", []),
+                        }, strict_security=True)
+                        return
+
+                    generated_text = bridge_res["preview"]
+                    if mode_key in ("فيديو", "video", "film", "cinematic"):
+                        artifact_type = "video_storyboard"
+                        notice = "تم إنشاء السيناريو وخطة المشاهد وموجهات الإنتاج فقط. ملف الفيديو النهائي يحتاج إلى ربط محرك توليد فيديو فعلي."
+                        media_status = "awaiting_video_provider"
+                    elif mode_key in ("قصيدة", "poetry", "poem"):
+                        artifact_type = "poem_text"
+                        notice = "تم إنشاء النص الشعري. الإلقاء الصوتي يحتاج إلى محرك صوت متصل."
+                        media_status = "text_ready"
+                    elif mode_key in ("أغنية", "song", "music"):
+                        artifact_type = "song_lyrics_and_brief"
+                        notice = "تم إنشاء الكلمات والوصف الموسيقي. الملف الصوتي النهائي يحتاج إلى محرك موسيقى متصل."
+                        media_status = "awaiting_audio_provider"
                     else:
-                        generated_text = (
-                            f"✨ [تم التوليد بنجاح عبر استوديو FMStar | {safe_tool}]:\n"
-                            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                            f"🎙️ الفكرة: {prompt}\n\n"
-                            f"يا هاجس الشعر هات القاف من بدري\n"
-                            f"واسجِ المعاني على أوتار ألحاني\n"
-                            f"في ليلةٍ يزهر الإحساس في صدري\n"
-                            f"ويغرد الصوت في أثيرٍ وأوزانِ\n"
-                            f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                            f"🎛️ التأثيرات والنمط: {safe_dialect}\n"
-                            f"🛡️ محمي عبر CLI-Anything Bridge"
-                        )
+                        artifact_type = "creative_draft"
+                        notice = ""
+                        media_status = "text_ready"
+
                     res_data = {
                         "status": "success",
-                        "engine": bridge_res.get("provider", "Omni-Root v4.2"),
+                        "ok": True,
+                        "engine": bridge_res.get("provider", "OmniRoot"),
+                        "model": bridge_res.get("model", ""),
                         "tool": safe_tool,
+                        "mode": mode_key,
                         "dialect": safe_dialect,
+                        "artifact_type": artifact_type,
+                        "media_status": media_status,
+                        "notice": notice,
                         "result": generated_text
                     }
                 elif name or occasion or (style and not mode):
