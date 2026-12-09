@@ -488,6 +488,7 @@
                     },
                     body: JSON.stringify({
                         tool: selectedTool,
+                        mode: selectedTool,
                         dialect: selectedDialect,
                         prompt: promptText,
                         agent: (document.getElementById('fmstar-agent-select')?.value || 'auto')
@@ -511,7 +512,7 @@
                 const generatedResult = data.result || data.lyrics || '';
 
                 resultBox.classList.remove('hidden');
-                resultBox.innerText = generatedResult;
+                resultBox.innerText = generatedResult + (data.notice ? "\n\nℹ️ " + data.notice : "");
 
                 // Recite with speech synthesis
                 if ('speechSynthesis' in window && generatedResult) {
@@ -522,10 +523,8 @@
                     window.speechSynthesis.speak(utterance);
                 }
 
-                // Trigger music preview
-                if (!isMusicPlaying) {
-                    togglePlayMusic();
-                }
+                // The local radio synthesizer is only ambience, not generated media.
+                // Do not autoplay it as if it were the output of this generation.
             } catch (error) {
                 resultBox.classList.remove('hidden');
                 resultBox.innerText = `⚠️ عذراً يا FMStar ✨، حصل خطأ أثناء الاتصال بالخادم الآمن: ${error.message}`;
@@ -699,7 +698,7 @@
       }
     }
 
-    const hasPreview = Boolean(previewText && !result.selfHealed && result.ok !== false);
+    const hasPreview = Boolean(previewText && !result.selfHealed && !result.degraded && result.ok !== false);
     if (downloadEl && hasPreview) {
       downloadEl.removeAttribute("disabled");
       downloadEl.disabled = false;
