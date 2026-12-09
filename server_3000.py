@@ -250,6 +250,12 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
 
         reference_image = body_data.get("reference_image") or body_data.get("image")
         if reference_image:
+            if os.getenv("FMSTAR_ENABLE_LOCAL_MEDIA_RENDER", "false").strip().lower() != "true":
+                return 503, {
+                    "ok": False,
+                    "status": "media_worker_not_enabled",
+                    "error": "محرك الرندر المحلي غير مفعّل على خادم الواجهة. يلزم عامل وسائط مخصص أو مزود فيديو متصل.",
+                }
             try:
                 from scripts.media_pipeline import MediaPipelineError, render_image_motion_mp4
                 plan_result = _omniroute_chat(
