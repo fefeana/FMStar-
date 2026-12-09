@@ -29,6 +29,7 @@ Munsit يطلب OAuth وموافقة المستخدم. طبقة المصادقة
 - FMSTAR_VIDEO_RENDER_MCP_URL (اختياري، ضمن مضيف Video Render المعتمد).
 - FMSTAR_VIDEO_RENDER_TOKEN (سر خادمي).
 - FMSTAR_FFMPEG_BIN وFMSTAR_FFPROBE_BIN (اختياريان لتحديد مسارات الأدوات).
+- FMSTAR_ENABLE_LOCAL_MEDIA_RENDER=true لتفعيل رندر FFmpeg على عامل وسائط مخصص أو بيئة محلية فقط. الافتراضي false لحماية خدمة Render Free الخفيفة من مهام الفيديو الثقيلة.
 
 ## MP4 المحلي الاحتياطي
 مسار FFmpeg يقبل صورة PNG/JPEG/WebP حتى 5 MiB، وينشئ مقطع H.264 عمودياً 1080×1920 بحركة كاميرا بطيئة. هذا ملف MP4 فعلي، لكنه ليس تحريكاً توليدياً للشخصيات ولا يحتوي على صوت. يجب أن يعمل FFmpeg وffprobe على عامل الوسائط. لا تشغل أعمال فيديو ثقيلة داخل خدمة Render Free إذا تجاوزت مواردها.
