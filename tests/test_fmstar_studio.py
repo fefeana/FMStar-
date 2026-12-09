@@ -370,6 +370,9 @@ class FMStarStudioTests(unittest.TestCase):
             status_conn.close()
             self.assertEqual(status_resp.status, 200)
             self.assertEqual(status_data.get("status"), "ok")
+            self.assertIn("providers", status_data.get("mcp", {}))
+            self.assertIn("munsit", status_data["mcp"]["providers"])
+            self.assertFalse(status_data["mcp"]["providers"]["munsit"]["configured"])
 
             chat_conn = http.client.HTTPConnection("127.0.0.1", backend_port, timeout=10)
             chat_conn.request(
