@@ -16,10 +16,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-DEFAULT_OMNIROUTE_LOCAL = "http://localhost:20128"
+DEFAULT_OMNIROUTE_LOCAL = (os.getenv("OMNIROOT_LOCAL_URL") or os.getenv("OMNIROUTE_LOCAL_URL") or "").strip()
 
 AGENT_MODELS = {
-    "auto": os.getenv("OMNIROUTE_MODEL", "gemini-2.5-flash"),
+    "auto": (os.getenv("OMNIROOT_MODEL") or os.getenv("OMNIROUTE_MODEL") or "gemini-2.5-flash"),
     "gemini": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
     "claude": os.getenv("CLAUDE_MODEL", "claude-3-7-sonnet-latest"),
     "chatgpt": os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
@@ -124,9 +124,9 @@ def _try_cli_agent(prompt_text: str, agent: str = "auto", system_text: str = "",
 
 
 def _try_omniroute(prompt_text: str, agent: str = "auto", system_text: str = "", timeout: int = 25):
-    env_url = (os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip("/")
-    omni_key = (os.getenv("OMNIROUTE_API_KEY") or "").strip()
-    model_name = (os.getenv("OMNIROUTE_MODEL") or AGENT_MODELS.get(agent, "gemini-2.5-flash")).strip()
+    env_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip("/")
+    omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
+    model_name = (os.getenv("OMNIROOT_MODEL") or os.getenv("OMNIROUTE_MODEL") or AGENT_MODELS.get(agent, "gemini-2.5-flash")).strip()
 
     urls_to_try = []
     if env_url and (omni_key or env_url == DEFAULT_OMNIROUTE_LOCAL):
@@ -375,14 +375,15 @@ def audit_project():
 
 
 def health_status():
-    omni_url = (os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or DEFAULT_OMNIROUTE_LOCAL).strip()
+    omni_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or DEFAULT_OMNIROUTE_LOCAL).strip()
     return {
         "status": "ok",
         "mode": "cli-anything-free-bridge",
         "omniroute_url": omni_url,
         "available_clis": check_tools(),
         "env_providers": {
-            "omniroute": bool((os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROUTE_API_KEY") or "").strip()),
+            "omniroute": bool((os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()),
+            "omniroot": bool((os.getenv("OMNIROOT_BASE_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or "").strip()),
             "gemini": bool((os.getenv("GEMINI_API_KEY") or "").strip()),
             "chatgpt": bool((os.getenv("OPENAI_API_KEY") or "").strip()),
             "claude": bool((os.getenv("ANTHROPIC_API_KEY") or "").strip()),
