@@ -615,5 +615,40 @@ class FMStarStudioTests(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+    def test_primary_ui_uses_real_v1_gateway_and_rejects_degraded_output(self):
+        with open("index.html", "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn('const SECURE_GENERATE_API = window.fmstarApiUrl("/api/v1/studio/generate");', html)
+        self.assertNotIn('const SECURE_GENERATE_API = window.fmstarApiUrl("/api/generate");', html)
+        self.assertIn("data.preview || data.result || data.lyrics", html)
+        self.assertIn("data.degraded", html)
+        self.assertIn('maxlength="4000"', html)
 
+    def test_video_and_poetry_use_distinct_real_gateway_prompts(self):
+        from unittest.mock import patch
+        import server_3000
+
+        fake_result = {
+            "ok": True,
+            "degraded": False,
+            "provider": "test-provider",
+            "preview": "نص تجريبي للاختبار",
+        }
+        with patch.object(server_3000, "_omniroute_chat", return_value=fake_result) as mocked:
+            status, payload = server_3000.handle_fmstar_v1_post(
+                None, "/api/v1/studio/generate",
+                {"prompt": "قصة عن طفل شجاع", "mode": "فيديو"}
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(payload["ok"])
+            self.assertIn("مخرج ومنتج فيديو", mocked.call_args.kwargs["system_text"])
+
+        with patch.object(server_3000, "_omniroute_chat", return_value=fake_result) as mocked:
+            status, payload = server_3000.handle_fmstar_v1_post(
+                None, "/api/v1/studio/generate",
+                {"prompt": "قصيدة عن البحر", "mode": "قصيدة"}
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(payload["ok"])
+            self.assertIn("شاعر عربي محترف", mocked.call_args.kwargs["system_text"])
 
