@@ -14,7 +14,7 @@ try:
 except ImportError:
     requests = None
 
-ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "YOUR_ELEVENLABS_API_KEY")
+ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
 
 DIALECT_PROFILES: Dict[str, Dict[str, Any]] = {
     # --- اللهجات العربية والإقليمية ---
@@ -75,10 +75,8 @@ def generate_poetry_recitation(text: str, dialect_key: str = "fus_ha_modern", cu
         except Exception as e:
             print(f"ElevenLabs API Error: {e}")
 
-    # 2. توليد محلي عالي الكفاءة (Local Acoustic Buffer)
-    with open(output_path, "wb") as f:
-        f.write(b"ID3\x03\x00\x00\x00\x00\x00\x00\xff\xfb\x90\x00" + b"\x00" * 256)
-    return output_filename
+    # No synthetic/empty MP3 fallback: report that speech generation is not configured.
+    return None
 
 if __name__ == "__main__":
     test_result = generate_poetry_recitation("سلامٌ من الأعماق في دجى الفضاء الكوني لعام 30000", "yemeni_zamel")
