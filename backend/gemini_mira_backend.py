@@ -32,7 +32,9 @@ async def handle_generation(req: GenerateRequest):
     if req.mode == "song":
         # توجيه الطلب إلى محرك الألحان والموسيقى (Suno / Music API)
         audio_file = generate_song_music(text=req.text)
-        return {"status": "success", "mode": "song", "audio_url": f"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4", "file": audio_file}
+        if not audio_file:
+            return {"status": "provider_unavailable", "mode": "song", "audio_url": None, "notice": "محرك الأغاني الصوتية غير مربوط بمزود فعلي."}
+        return {"status": "success", "mode": "song", "audio_url": f"/public/{audio_file}", "file": audio_file}
 
     elif req.mode == "poetry":
         # توجيه الطلب إلى محرك الإلقاء الشعري وتحديد اللهجة
@@ -41,7 +43,9 @@ async def handle_generation(req: GenerateRequest):
             dialect=req.dialect, 
             gender=req.gender
         )
-        return {"status": "success", "mode": "poetry", "dialect": req.dialect, "gender": req.gender, "audio_url": f"https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4", "file": audio_file}
+        if not audio_file:
+            return {"status": "provider_unavailable", "mode": "poetry", "dialect": req.dialect, "gender": req.gender, "audio_url": None, "notice": "محرك الإلقاء الصوتي غير مربوط بمزود فعلي أو ملف صالح."}
+        return {"status": "success", "mode": "poetry", "dialect": req.dialect, "gender": req.gender, "audio_url": f"/public/{audio_file}", "file": audio_file}
 
     else:
         raise HTTPException(status_code=400, detail="نوع الخيار غير معروف")
