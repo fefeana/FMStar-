@@ -80,7 +80,7 @@ class MCPComputeClientTests(unittest.TestCase):
         with self.assertRaises(MCPError):
             MCPStreamableHTTPClient(url=self.url, headers={"X-FMStar-Admin": "no"})
         with self.assertRaises(MCPError):
-            MCPStreamableHTTPClient(url=self.url, headers={"Authorization": "Bearer ok\\r\\nX-Evil: yes"})
+            MCPStreamableHTTPClient(url=self.url, headers={"Authorization": "Bearer ok\r\nX-Evil: yes"})
 
     def test_rejects_remote_http_endpoint(self):
         with self.assertRaises(MCPError):
