@@ -168,6 +168,43 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertTrue(task_data.get("ok"))
         self.assertEqual(task_data["task"]["id"], data["task_id"])
 
+    def test_v1_reference_image_renders_verified_mp4(self):
+        import shutil
+        from pathlib import Path
+
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("FFmpeg toolchain unavailable")
+
+        image_data = (
+            "data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII="
+        )
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=120)
+        conn.request(
+            "POST",
+            "/api/v1/studio/generate",
+            body=json.dumps({"prompt": "مشهد سينمائي تجريبي", "mode": "فيديو", "reference_image": image_data}),
+            headers={"Content-Type": "application/json", "Origin": "https://fefeana.github.io"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertTrue(data.get("ok"))
+        self.assertTrue(data.get("video_url", "").endswith(".mp4"))
+        self.assertEqual(data.get("provider"), "ffmpeg-still-image-motion")
+
+        media_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        media_conn.request("GET", data["video_url"])
+        media_resp = media_conn.getresponse()
+        video_bytes = media_resp.read()
+        media_conn.close()
+        self.assertEqual(media_resp.status, 200)
+        self.assertIn(b"ftyp", video_bytes[:32])
+
+        output_path = Path("public/generated") / data["video_url"].rsplit("/", 1)[-1]
+        output_path.unlink(missing_ok=True)
+
     def test_index_has_studio_engine_and_preview_helper(self):
         with open("index.html", "r", encoding="utf-8") as f:
             html = f.read()
