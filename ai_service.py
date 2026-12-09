@@ -128,11 +128,13 @@ def create_audio_generation(
         optimized_prompt = ai_data['choices'][0]['message']['content']
 
         return {
-            "status": "success",
+            "status": "draft_ready",
             "id": str(uuid.uuid4()),
             "model_used": ai_data.get('model', 'OmniRoute Auto'),
             "optimized_prompt": optimized_prompt,
-            "video_url": "https://www.w3schools.com/html/mov_bbb.mp4"
+            "media_status": "awaiting_video_provider",
+            "video_url": None,
+            "notice": "تم تحسين الموجه فقط؛ لم يتم إنشاء ملف فيديو. يلزم ربط محرك توليد فيديو فعلي."
         }
     except requests.exceptions.Timeout:
         raise HTTPException(status_code=504, detail="OmniRoute took too long to respond.")
