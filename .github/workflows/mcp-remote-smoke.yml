@@ -1,0 +1,21 @@
+name: FMStar Public MCP Smoke Test
+on:
+  push:
+    branches:
+      - FMStar--v2
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe-public-mcp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Probe public MCP servers (initialize + tools/list only)
+        run: python scripts/mcp_remote_smoke.py
