@@ -652,3 +652,12 @@ if __name__ == "__main__":
             self.assertTrue(payload["ok"])
             self.assertIn("شاعر عربي محترف", mocked.call_args.kwargs["system_text"])
 
+    def test_legacy_poetry_page_no_longer_returns_a_static_mock(self):
+        with open("frontend/src/app/poetry/page.tsx", "r", encoding="utf-8") as f:
+            source = f.read()
+        self.assertIn("/api/v1/studio/generate", source)
+        self.assertIn("mode: 'قصيدة'", source)
+        self.assertIn("data.degraded", source)
+        self.assertNotIn("setTimeout(", source)
+        self.assertNotIn("يا فخر إف إم ستار", source)
+
