@@ -77,4 +77,4 @@ jobs:
       - name: Check Supabase schema and RLS contract
         run: python scripts/check_supabase_contract.py
       - name: Run backend and integration tests
-        run: python -m unittest discover -s tests -p "test_fmstar_studio.py" -v
+        run: python -m unittest discover -s tests -p "test_*.py" -v
