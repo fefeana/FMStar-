@@ -20,6 +20,7 @@ class FMStarStudioTests(unittest.TestCase):
         cls.port = _get_free_port()
         env = os.environ.copy()
         env["PORT"] = str(cls.port)
+        env["FMSTAR_ENABLE_LOCAL_MEDIA_RENDER"] = "true"
         env.pop("OMNIROOT_BASE_URL", None)
         env.pop("OMNIROOT_API_KEY", None)
         env.pop("OMNIROOT_MODEL", None)
