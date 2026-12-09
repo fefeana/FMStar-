@@ -476,20 +476,26 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                     data = {}
                 lyrics = data.get('text', '')
 
-                audio_url = "/public/poetry_output.mp3"
                 try:
                     from song_engine import generate_song_music
                     audio_file = generate_song_music(lyrics)
-                    if audio_file:
-                        audio_url = f"/public/{audio_file}"
                 except Exception:
-                    pass
+                    audio_file = None
+
+                if not audio_file:
+                    self._send_json(503, {
+                        "status": "provider_unavailable",
+                        "ok": False,
+                        "error": "لم يتم إنشاء ملف صوتي؛ محرك الموسيقى غير مربوط بمزود إنتاج فعلي بعد.",
+                        "lyrics": lyrics
+                    })
+                    return
 
                 snippet = lyrics[:20] if len(lyrics) >= 20 else lyrics
                 res_data = {
                     "status": "success",
-                    "message": f"تم توليد لحن أكوستيك بنجاح لكلمات: ({snippet}...)",
-                    "audio_url": audio_url,
+                    "message": f"تم إنشاء الملف الصوتي فعلياً لكلمات: ({snippet}...)",
+                    "audio_url": f"/public/{audio_file}",
                     "lyrics": lyrics
                 }
                 self._send_json(200, res_data)
@@ -723,20 +729,28 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                     from song_engine import generate_song_music
                     if mode == "song":
                         audio_file = generate_song_music(text=text)
+                        if not audio_file:
+                            self._send_json(503, {"ok": False, "status": "provider_unavailable", "error": "محرك إنتاج الأغاني الصوتية غير مربوط بمزود فعلي بعد."}, strict_security=True)
+                            return
                         res_data = {
                             "status": "success",
+                            "ok": True,
                             "mode": "song",
-                            "audio_url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+                            "audio_url": f"/public/{audio_file}",
                             "audio_file": audio_file
                         }
                     else:
                         audio_file = generate_poetry_recitation(text=text, dialect=dialect or 'fus_ha_modern', gender=gender)
+                        if not audio_file:
+                            self._send_json(503, {"ok": False, "status": "provider_unavailable", "error": "محرك الإلقاء الصوتي غير مربوط بمزود صوت فعلي أو ملف صوت صالح بعد."}, strict_security=True)
+                            return
                         res_data = {
                             "status": "success",
+                            "ok": True,
                             "mode": "poetry",
                             "dialect": dialect or 'fus_ha_modern',
                             "gender": gender,
-                            "audio_url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+                            "audio_url": f"/public/{audio_file}",
                             "audio_file": audio_file
                         }
 
