@@ -12,6 +12,7 @@ _PROVIDER_RULES = {
         "default_url": "https://mcp.munsit.com/mcp",
         "token_env": "FMSTAR_MUNSIT_MCP_ACCESS_TOKEN",
         "hosts": {"mcp.munsit.com", "sa.mcp.munsit.com", "ae.mcp.munsit.com"},
+        "paths": {"/mcp"},
         "auth_header": "Authorization",
         "scheme": "Bearer",
         "auth_note": "OAuth access token; interactive OAuth refresh is not configured yet.",
@@ -21,6 +22,7 @@ _PROVIDER_RULES = {
         "default_url": "https://video-render.regiq.in/api/mcp",
         "token_env": "FMSTAR_VIDEO_RENDER_TOKEN",
         "hosts": {"video-render.regiq.in"},
+        "paths": {"/api/mcp"},
         "auth_header": "Authorization",
         "scheme": "Bearer",
         "auth_note": "Server-side bearer token from the provider dashboard.",
@@ -62,6 +64,7 @@ def resolve_mcp_provider(provider, environ=None):
         parsed.scheme != "https"
         or not parsed.hostname
         or parsed.hostname.lower() not in rule["hosts"]
+        or parsed.path not in rule["paths"]
         or parsed.username
         or parsed.password
         or parsed.query
