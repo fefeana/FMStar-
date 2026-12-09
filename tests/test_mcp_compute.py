@@ -49,6 +49,7 @@ class MCPComputeClientTests(unittest.TestCase):
         cls.thread.join(timeout=2)
 
     def test_discovers_tools_without_invoking(self):
+        self.requests.clear()
         client = MCPStreamableHTTPClient(url=self.url)
         tools = client.list_tools()
         self.assertEqual([item["name"] for item in tools], ["render_video"])
@@ -58,6 +59,7 @@ class MCPComputeClientTests(unittest.TestCase):
         self.assertNotIn("tools/call", methods)
 
     def test_calls_only_explicitly_named_tool(self):
+        self.requests.clear()
         client = MCPStreamableHTTPClient(url=self.url)
         result = client.call_tool("render_video", {"prompt": "A test clip"})
         self.assertEqual(result["content"][0]["text"], "job-123")
