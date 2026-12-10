@@ -60,10 +60,38 @@ def main():
                 "params": {"name": "discover_upstream_tools",
                            "arguments": {"upstream": upstream}},
             })
-            payload = result.get("result", {}).get("structuredContent", {})
+            rpc_result = result.get("result", {})
+            payload = rpc_result.get("structuredContent", {})
             if not payload.get("connected"):
-                raise RuntimeError("upstream did not report connected")
+                detail = (rpc_result.get("content") or [{}])[0].get("text", "upstream did not report connected")
+                raise RuntimeError(detail[:240])
             print(f"PASS {upstream}: {payload.get('tool_count', 0)} tools")
+            if upstream == "context7":
+                tool = next(item for item in payload.get("tools", []) if item.get("name") == "resolve-library-id")
+                schema = tool.get("inputSchema", {})
+                properties = schema.get("properties", {})
+                required = schema.get("required", [])
+                args = {}
+                for key in required:
+                    low = key.lower()
+                    if low in ("libraryname", "library_name", "name"):
+                        args[key] = "Next.js"
+                    elif low in ("query", "description"):
+                        args[key] = "Find official Next.js routing documentation"
+                    elif properties.get(key, {}).get("type") == "string":
+                        args[key] = "Next.js"
+                call = request({
+                    "jsonrpc": "2.0", "id": 40, "method": "tools/call",
+                    "params": {"name": "call_readonly_documentation_tool",
+                               "arguments": {"upstream": "context7",
+                                             "tool_name": "resolve-library-id",
+                                             "arguments": args}},
+                })
+                called = call.get("result", {})
+                if called.get("isError"):
+                    raise RuntimeError("Context7 read-only tool invocation failed: " +
+                                       str((called.get("content") or [{}])[0].get("text", ""))[:240])
+                print("PASS context7 resolve-library-id executed through gateway")
         except Exception as exc:
             failures.append((upstream, str(exc)[:180]))
             level = "FAIL" if upstream in REQUIRED else "WARN"
