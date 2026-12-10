@@ -333,6 +333,27 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
             "diagnostics": result.get("diagnostics", []),
         }
 
+    if parsed_path == "/api/v1/mcp/call":
+        gateway_url = (os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip()
+        if not gateway_url:
+            return 503, {"ok": False, "error": "MCP gateway is not configured on this backend."}
+        upstream = str(body_data.get("upstream") or "").strip()
+        tool_name = str(body_data.get("tool_name") or "").strip()
+        arguments = body_data.get("arguments") or {}
+        if not isinstance(arguments, dict) or not upstream or not tool_name:
+            return 400, {"ok": False, "error": "upstream, tool_name, and object arguments are required."}
+        try:
+            from scripts.mcp_compute import MCPStreamableHTTPClient
+            client = MCPStreamableHTTPClient(url=gateway_url, timeout=20)
+            result = client.call_tool("call_readonly_documentation_tool", {
+                "upstream": upstream,
+                "tool_name": tool_name,
+                "arguments": arguments,
+            })
+            return 200, {"ok": True, "gateway": "FMStar MCP Gateway", "upstream": upstream, "tool": tool_name, "result": result}
+        except Exception as exc:
+            return 502, {"ok": False, "error": "MCP gateway call failed safely.", "detail": str(exc)[:300]}
+
     if parsed_path == "/api/v1/tasks":
         task_id = str(body_data.get("task_id") or "").strip()
         with _FMSTAR_TASKS_LOCK:
@@ -357,6 +378,8 @@ def get_mcp_config():
         "mcp_enabled": os.getenv("MCP_ENABLED", "true").strip().lower() == "true",
         "mcp_eagle_superstars": os.getenv("MCP_EAGLE_SUPERSTARS", "true").strip().lower() == "true",
         "mcp_server_url": (os.getenv("MCP_SERVER_URL") or "").strip(),
+        "gateway_configured": bool((os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip()),
+        "gateway_url": (os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip() or None,
         "providers": providers,
     }
 
@@ -447,7 +470,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed_post_path = urllib.parse.urlparse(self.path).path
-        if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run"):
+        if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run", "/api/v1/mcp/call"):
             try:
                 if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
                     self._send_json(429, {"ok": False, "error": "Too Many Requests, please slow down."})
@@ -1125,6 +1148,27 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
                 self.end_headers()
                 self.wfile.write(json.dumps(filtered, ensure_ascii=False).encode('utf-8'))
+                return
+
+            if path_only == "/api/v1/mcp/registry":
+                if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
+                    self._send_json(429, {"ok": False, "error": "Too Many Requests"})
+                    return
+                gateway_url = (os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip()
+                if not gateway_url:
+                    self._send_json(503, {"ok": False, "error": "MCP gateway is not configured on this backend."})
+                    return
+                try:
+                    from scripts.mcp_compute import MCPStreamableHTTPClient
+                    client = MCPStreamableHTTPClient(url=gateway_url, timeout=15)
+                    upstream = (query_params.get("upstream") or [""])[0].strip()
+                    if upstream:
+                        result = client.call_tool("discover_upstream_tools", {"upstream": upstream})
+                        self._send_json(200, {"ok": True, "gateway": gateway_url, "upstream": upstream, "discovery": result})
+                    else:
+                        self._send_json(200, {"ok": True, "gateway": gateway_url, "tools": client.list_tools()})
+                except Exception as exc:
+                    self._send_json(502, {"ok": False, "error": "MCP gateway discovery failed safely.", "detail": str(exc)[:300]})
                 return
 
             # Health check endpoints
