@@ -1,5 +1,9 @@
 name: FMStar MCP Gateway CI
 
+concurrency:
+  group: fmstar-mcp-gateway-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [FMStar--v2]
