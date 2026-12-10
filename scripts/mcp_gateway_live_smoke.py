@@ -9,7 +9,7 @@ import urllib.request
 
 BASE = os.getenv("MCP_GATEWAY_URL", "https://fmstar-mcp-gateway.onrender.com").rstrip("/")
 REQUIRED = ("context7", "microsoft-learn", "cloudflare-docs", "deepwiki")
-OPTIONAL = ("21st", "google-developer-knowledge")
+OPTIONAL = ("21st", "google-developer-knowledge", "omniroute")
 
 
 def request(payload, timeout=20):
@@ -98,7 +98,7 @@ def main():
             print(f"{level} {upstream}: {type(exc).__name__}: {exc}")
 
     required_failed = [name for name, _ in failures if name in REQUIRED]
-    print(f"Gateway live discovery: {len(REQUIRED + OPTIONAL) - len(failures)}/6 upstreams connected.")
+    print(f"Gateway live discovery: {len(REQUIRED + OPTIONAL) - len(failures)}/{len(REQUIRED + OPTIONAL)} upstreams connected.")
     return 1 if required_failed else 0
 
 
