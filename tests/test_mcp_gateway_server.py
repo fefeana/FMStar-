@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 from unittest.mock import patch
 
@@ -39,6 +40,33 @@ class GatewayTests(unittest.TestCase):
                 "params": {"name": "discover_upstream_tools", "arguments": {"upstream": "attacker.example"}},
             })
         self.assertTrue(result["result"]["isError"])
+
+    def test_omniroute_client_uses_server_side_bearer_token_and_legacy_protocol(self):
+        with patch.dict(os.environ, {"OMNIROUTE_MCP_TOKEN": "test-token"}):
+            with patch.object(gateway, "MCPStreamableHTTPClient") as client:
+                gateway._upstream_client("omniroute", timeout=9)
+                kwargs = client.call_args.kwargs
+                self.assertEqual(kwargs["token"], "test-token")
+                self.assertEqual(kwargs["protocol_version"], "2025-03-26")
+                self.assertEqual(kwargs["url"], gateway.UPSTREAMS["omniroute"])
+
+    def test_21st_client_uses_x_api_key_without_exposing_it(self):
+        with patch.dict(os.environ, {"FMSTAR_21ST_MCP_API_KEY": "test-21st-key"}):
+            with patch.object(gateway, "MCPStreamableHTTPClient") as client:
+                gateway._upstream_client("21st", timeout=9)
+                self.assertEqual(client.call_args.kwargs["headers"], {"x-api-key": "test-21st-key"})
+
+    def test_omniroute_mutating_or_paid_tools_are_not_allowed(self):
+        for tool_name in ("omniroute_route_request", "omniroute_switch_combo", "omniroute_create_combo"):
+            with self.subTest(tool_name=tool_name):
+                result = gateway._rpc({
+                    "jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                    "params": {
+                        "name": "call_readonly_documentation_tool",
+                        "arguments": {"upstream": "omniroute", "tool_name": tool_name, "arguments": {}},
+                    },
+                })
+                self.assertTrue(result["result"]["isError"])
 
     def test_write_capable_or_unlisted_tools_are_blocked(self):
         result = gateway._rpc({
