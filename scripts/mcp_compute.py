@@ -17,7 +17,7 @@ class MCPError(RuntimeError):
 
 
 class MCPStreamableHTTPClient:
-    def __init__(self, url=None, token=None, timeout=20, headers=None):
+    def __init__(self, url=None, token=None, timeout=20, headers=None, protocol_version="2025-06-18"):
         self.url = (url or os.getenv("FMSTAR_MCP_COMPUTE_URL") or "").strip()
         self.token = (token or os.getenv("FMSTAR_MCP_COMPUTE_TOKEN") or "").strip()
         self.extra_headers = dict(headers or {})
@@ -28,7 +28,7 @@ class MCPStreamableHTTPClient:
             raise MCPError("Provider authentication header values must be safe strings.")
         self.timeout = max(2, min(int(timeout), 90))
         self.session_id = None
-        self.protocol_version = "2025-11-25"
+        self.protocol_version = str(protocol_version or "2025-06-18")
         self._next_id = 1
         parsed = urllib.parse.urlparse(self.url)
         if parsed.scheme != "https" and parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
