@@ -1,0 +1,29 @@
+name: FMStar MCP Gateway CI
+
+on:
+  push:
+    branches: [FMStar--v2]
+    paths:
+      - "mcp_gateway_server.py"
+      - "scripts/mcp_compute.py"
+      - "tests/test_mcp_gateway_server.py"
+      - ".github/workflows/mcp-gateway-ci.yml"
+  pull_request:
+    branches: [FMStar--v2]
+    paths:
+      - "mcp_gateway_server.py"
+      - "scripts/mcp_compute.py"
+      - "tests/test_mcp_gateway_server.py"
+      - ".github/workflows/mcp-gateway-ci.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run MCP gateway and client tests
+        run: |
+          python -m unittest tests.test_mcp_gateway_server tests.test_mcp_compute tests.test_provider_auth
