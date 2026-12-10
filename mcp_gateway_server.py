@@ -28,6 +28,7 @@ UPSTREAMS = {
     "deepwiki": "https://mcp.deepwiki.com/mcp",
     "21st": "https://21st.dev/api/mcp",
     "google-developer-knowledge": "https://developerknowledge.googleapis.com/mcp",
+    "omniroute": "https://omniroute-1fuz.onrender.com/api/mcp/stream",
 }
 READ_ONLY_TOOLS = {
     "context7": {"resolve-library-id", "query-docs"},
@@ -40,6 +41,13 @@ READ_ONLY_TOOLS = {
     },
     "deepwiki": {
         "ask_wiki_question", "read_wiki_contents", "read_wiki_structure",
+    },
+    "omniroute": {
+        "omniroute_get_health", "omniroute_list_combos", "omniroute_check_quota",
+        "omniroute_cost_report", "omniroute_list_models_catalog",
+        "omniroute_get_provider_metrics", "omniroute_best_combo_for_task",
+        "omniroute_explain_route", "omniroute_tool_search",
+        "omniroute_cache_stats", "omniroute_compression_status",
     },
 }
 _rate_lock = threading.Lock()
@@ -102,10 +110,24 @@ def _tool_definitions():
     ]
 
 
+def _upstream_client(upstream, timeout):
+    if upstream == "omniroute":
+        token = (os.getenv("OMNIROUTE_MCP_TOKEN") or "").strip()
+        return MCPStreamableHTTPClient(
+            url=UPSTREAMS[upstream], token=token, timeout=timeout,
+            protocol_version="2025-03-26",
+        )
+    if upstream == "21st":
+        api_key = (os.getenv("FMSTAR_21ST_MCP_API_KEY") or "").strip()
+        headers = {"x-api-key": api_key} if api_key else {}
+        return MCPStreamableHTTPClient(url=UPSTREAMS[upstream], timeout=timeout, headers=headers)
+    return MCPStreamableHTTPClient(url=UPSTREAMS[upstream], timeout=timeout)
+
+
 def _discover(upstream):
     if upstream not in UPSTREAMS:
         raise ValueError("Unknown upstream server.")
-    client = MCPStreamableHTTPClient(url=UPSTREAMS[upstream], timeout=10)
+    client = _upstream_client(upstream, timeout=10)
     tools = client.list_tools()
     clean = []
     for item in tools[:100]:
@@ -122,7 +144,7 @@ def _call_readonly(upstream, tool_name, arguments):
         raise ValueError("Tool is not on the read-only allowlist.")
     if not isinstance(arguments, dict):
         raise ValueError("Tool arguments must be an object.")
-    client = MCPStreamableHTTPClient(url=UPSTREAMS[upstream], timeout=15)
+    client = _upstream_client(upstream, timeout=15)
     result = client.call_tool(tool_name, arguments)
     # Bound the returned payload before it reaches the caller.
     _json_result(result)
