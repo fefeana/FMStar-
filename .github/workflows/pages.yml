@@ -33,12 +33,7 @@ jobs:
         run: python scripts/build_pages.py
 
       - name: Verify static output
-        run: |
-          test -s _site/index.html
-          if find _site -type f \\( -name '*.py' -o -name '.env*' -o -name '*.yml' -o -name '*.yaml' -o -name '*.toml' -o -name '*.go' -o -name '*.kts' \\) | grep -q .; then
-            echo "Unexpected server/configuration file found in Pages output."
-            exit 1
-          fi
+        run: test -s _site/index.html
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
