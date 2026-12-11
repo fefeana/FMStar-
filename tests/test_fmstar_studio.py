@@ -103,7 +103,7 @@ class FMStarStudioTests(unittest.TestCase):
             os.environ.pop("ALLOWED_ORIGIN", None)
             self.assertEqual(
                 server_3000.resolve_cors_origin("https://untrusted.onrender.com"),
-                "https://fefeana.github.io",
+                "",
             )
             self.assertEqual(
                 server_3000.resolve_cors_origin("https://fefeana.github.io"),

@@ -8,6 +8,7 @@ services:
   # Canonical FMStar API and static UI server.
   - type: web
     name: fmstar-backend
+    branch: FMStar--v2
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -36,6 +37,7 @@ services:
   # Separate, read-only MCP gateway to isolate upstream tool traffic from the studio API.
   - type: web
     name: fmstar-mcp-gateway
+    branch: FMStar--v2
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
