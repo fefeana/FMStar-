@@ -5,9 +5,9 @@ envVarGroups:
         generateValue: true
 
 services:
-  # Canonical FMStar API and static UI server.
+  # Adopt the existing production FMStar service; keep its current public URL.
   - type: web
-    name: fmstar-backend
+    name: FMStar-
     branch: FMStar--v2
     runtime: python
     plan: free
@@ -34,9 +34,9 @@ services:
         value: "https://fmstar-mcp-gateway.onrender.com/mcp"
       - fromGroup: fmstar-mcp-shared
 
-  # Separate, read-only MCP gateway to isolate upstream tool traffic from the studio API.
+  # Adopt the existing MCP gateway rather than creating a duplicate.
   - type: web
-    name: fmstar-mcp-gateway
+    name: FMStar-MCP-Gateway
     branch: FMStar--v2
     runtime: python
     plan: free
