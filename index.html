@@ -3,14 +3,35 @@
 <head>
 <script>
 (function() {
-  const saved = (window.localStorage && localStorage.getItem("FMSTAR_API_BASE_URL")) || "";
-  const isLocalOrSameHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-  const isHuggingFaceSpace = window.location.hostname.endsWith(".hf.space");
-  // Hugging Face runs the UI and API in the same container; prefer same-origin there.
-  window.FMSTAR_API_BASE_URL = window.FMSTAR_API_BASE_URL || (isHuggingFaceSpace ? "" : (saved || (isLocalOrSameHost ? "" : "https://fmstar-ai-studio.onrender.com")));
+  const host = String(window.location.hostname || "").toLowerCase();
+  const isGitHubPages = host === "fefeana.github.io";
+  const isLocalOrSameHost = ["localhost", "127.0.0.1"].includes(host);
+  const isHuggingFaceSpace = host.endsWith(".hf.space");
+  const canonicalApi = "https://fmstar-ai-studio.onrender.com";
+  let saved = "";
+
+  try {
+    saved = window.localStorage ? (window.localStorage.getItem("FMSTAR_API_BASE_URL") || "") : "";
+  } catch (_) {
+    saved = "";
+  }
+
+  // GitHub Pages is a static frontend: always use the canonical Render API.
+  // Ignore and clear stale browser overrides on this origin.
+  if (isGitHubPages) {
+    window.FMSTAR_API_BASE_URL = canonicalApi;
+    try {
+      window.localStorage && window.localStorage.removeItem("FMSTAR_API_BASE_URL");
+    } catch (_) {}
+  } else if (isHuggingFaceSpace || isLocalOrSameHost) {
+    window.FMSTAR_API_BASE_URL = window.FMSTAR_API_BASE_URL || "";
+  } else {
+    window.FMSTAR_API_BASE_URL = window.FMSTAR_API_BASE_URL || saved || canonicalApi;
+  }
+
   window.fmstarApiUrl = function(endpointPath) {
     const cleanPath = endpointPath.startsWith("/") ? endpointPath : "/" + endpointPath;
-    return (window.FMSTAR_API_BASE_URL || "").replace(/\/+$/, "") + cleanPath;
+    return (window.FMSTAR_API_BASE_URL || "").replace(/\\/+$/, "") + cleanPath;
   };
 })();
 </script>
