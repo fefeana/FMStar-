@@ -37,7 +37,7 @@ No secret belongs in `index.html`, browser storage, or committed JSON. OmniRoot,
 
 ## MCP gateway
 
-The main service reads `FMSTAR_MCP_GATEWAY_URL`; a host-only Render `fromService` value is normalized to HTTPS plus `/mcp`. Set the same random `FMSTAR_MCP_GATEWAY_TOKEN` value on both Render services to require bearer authentication between them.
+The main service calls the public TLS endpoint `https://fmstar-mcp-gateway.onrender.com/mcp`. The gateway is a separate free web service, so it is reached over its public HTTPS URL rather than a private-network hostname (Render free web services cannot receive private-network requests). The `fmstar-mcp-shared` Render environment group generates one random `FMSTAR_MCP_GATEWAY_TOKEN` and shares it with both services; the gateway requires the matching bearer token.
 
 The gateway provides fixed upstreams, bounded request/response sizes, rate limiting, and an explicit read-only tool allowlist. Context7, Microsoft Learn, Cloudflare Docs, DeepWiki, and selected OmniRoute tools have allowlisted calls. 21st.dev and Google Developer Knowledge are discovery-only until individual read-only tool names and schemas are reviewed and allowlisted. Discovery does not mean a provider has been tested or is continuously available.
 

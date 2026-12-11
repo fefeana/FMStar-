@@ -1,3 +1,9 @@
+envVarGroups:
+  - name: fmstar-mcp-shared
+    envVars:
+      - key: FMSTAR_MCP_GATEWAY_TOKEN
+        generateValue: true
+
 services:
   # Canonical FMStar API and static UI server.
   - type: web
@@ -24,12 +30,8 @@ services:
       - key: ALLOWED_ORIGINS
         value: "https://fefeana.github.io,https://fmstar-ai-studio.onrender.com"
       - key: FMSTAR_MCP_GATEWAY_URL
-        fromService:
-          type: web
-          name: fmstar-mcp-gateway
-          property: host
-      - key: FMSTAR_MCP_GATEWAY_TOKEN
-        sync: false
+        value: "https://fmstar-mcp-gateway.onrender.com/mcp"
+      - fromGroup: fmstar-mcp-shared
 
   # Separate, read-only MCP gateway to isolate upstream tool traffic from the studio API.
   - type: web
@@ -42,8 +44,7 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.9"
-      - key: FMSTAR_MCP_GATEWAY_TOKEN
-        sync: false
+      - fromGroup: fmstar-mcp-shared
       - key: FMSTAR_21ST_MCP_API_KEY
         sync: false
       - key: OMNIROUTE_MCP_TOKEN

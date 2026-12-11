@@ -35,7 +35,7 @@ jobs:
           pip install -r requirements.txt
       - name: Check Python syntax
         run: |
-          python -m compileall -q server_3000.py backend/server_3000.py scripts cli_anything_bridge.py agent_memory.py pqc_crypto.py
+          python -m compileall -q server_3000.py backend/server_3000.py mcp_gateway_server.py scripts cli_anything_bridge.py agent_memory.py pqc_crypto.py
       - name: Check dashboard JavaScript syntax
         run: |
           python - <<'PY'
