@@ -54,7 +54,8 @@ def resolve_cors_origin(request_origin):
     if cleaned in ALLOWED_ORIGINS or cleaned in configured:
         return cleaned
     # Local development only; never allow arbitrary remote origins.
-    if re.fullmatch(r"http://(?:localhost|127\\.0\\.0\\.1):[0-9]{1,5}", cleaned):
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme == "http" and parsed.hostname in ("localhost", "127.0.0.1") and parsed.port:
         return cleaned
     return ""
 # --- END FMSTAR CORS HELPER ---
@@ -483,7 +484,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
                 self.send_header("Vary", "Origin")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-FMStar-Key")
             self.send_header("Access-Control-Max-Age", "86400")
             self.end_headers()
         except Exception:
