@@ -5,7 +5,9 @@
 (function() {
   const saved = (window.localStorage && localStorage.getItem("FMSTAR_API_BASE_URL")) || "";
   const isLocalOrSameHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-  window.FMSTAR_API_BASE_URL = window.FMSTAR_API_BASE_URL || saved || (isLocalOrSameHost ? "" : "https://fmstar-ai-studio.onrender.com");
+  const isHuggingFaceSpace = window.location.hostname.endsWith(".hf.space");
+  // Hugging Face runs the UI and API in the same container; prefer same-origin there.
+  window.FMSTAR_API_BASE_URL = window.FMSTAR_API_BASE_URL || (isHuggingFaceSpace ? "" : (saved || (isLocalOrSameHost ? "" : "https://fmstar-ai-studio.onrender.com")));
   window.fmstarApiUrl = function(endpointPath) {
     const cleanPath = endpointPath.startsWith("/") ? endpointPath : "/" + endpointPath;
     return (window.FMSTAR_API_BASE_URL || "").replace(/\/+$/, "") + cleanPath;

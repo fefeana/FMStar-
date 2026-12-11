@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -31,6 +32,11 @@ class DeploymentContractTests(unittest.TestCase):
                 server_3000.resolve_mcp_gateway_url(),
                 "https://fmstar-mcp-gateway.onrender.com/mcp",
             )
+
+    def test_huggingface_space_uses_same_origin_api(self):
+        html = Path("index.html").read_text(encoding="utf-8")
+        self.assertIn('window.location.hostname.endsWith(".hf.space")', html)
+        self.assertIn('isHuggingFaceSpace ? ""', html)
 
     def test_existing_mcp_endpoint_is_preserved(self):
         with patch.dict(os.environ, {"FMSTAR_MCP_GATEWAY_URL": "https://gateway.example/mcp"}):
