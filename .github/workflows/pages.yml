@@ -5,10 +5,9 @@ on:
     branches: ["FMStar--v2"]
   workflow_dispatch:
 
+# Keep the default token permissions minimal.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages-fmstar-studio"
@@ -18,6 +17,8 @@ jobs:
   build:
     name: Prepare public website
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout FMStar V2
         uses: actions/checkout@v5
@@ -25,7 +26,7 @@ jobs:
           ref: FMStar--v2
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+      uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
@@ -47,6 +48,10 @@ jobs:
     name: Publish FMStar V2
     needs: build
     runs-on: ubuntu-latest
+    # These permissions are required by actions/deploy-pages.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
