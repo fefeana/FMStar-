@@ -16,18 +16,40 @@ concurrency:
 
 jobs:
   build:
+    name: Prepare public website
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout FMStar V2
         uses: actions/checkout@v4
-      - name: Setup Pages
+        with:
+          ref: FMStar--v2
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Assemble safe GitHub Pages site
+        run: python scripts/build_pages.py
+
+      - name: Verify static output
+        run: |
+          test -s _site/index.html
+          if find _site -type f \\( -name '*.py' -o -name '.env*' -o -name '*.yml' -o -name '*.yaml' -o -name '*.toml' -o -name '*.go' -o -name '*.kts' \\) | grep -q .; then
+            echo "Unexpected server/configuration file found in Pages output."
+            exit 1
+          fi
+
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload artifact
+
+      - name: Upload public website artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "."
+          path: "_site"
 
   deploy:
+    name: Publish FMStar V2
     needs: build
     runs-on: ubuntu-latest
     environment:
