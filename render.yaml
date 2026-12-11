@@ -1,24 +1,50 @@
 services:
+  # Canonical FMStar API and static UI server.
   - type: web
     name: fmstar-backend
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: python3 backend/server_3000.py
+    startCommand: python3 server_3000.py
     healthCheckPath: /api/agent/status
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.9"
-      - key: PORT
-        value: "3000"
-      - key: OMNIROUTE_API_KEY
-        sync: false
-      - key: OMNIROUTE_BASE_URL
-        sync: false
-
       - key: OMNIROOT_BASE_URL
         sync: false
       - key: OMNIROOT_API_KEY
         sync: false
       - key: OMNIROOT_MODEL
-        value: "auto"
+        value: "gemini-2.5-flash"
+      # Legacy names remain supported by scripts/ai_bridge.py.
+      - key: OMNIROUTE_BASE_URL
+        sync: false
+      - key: OMNIROUTE_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: "https://fefeana.github.io,https://fmstar-ai-studio.onrender.com"
+      - key: FMSTAR_MCP_GATEWAY_URL
+        fromService:
+          type: web
+          name: fmstar-mcp-gateway
+          property: host
+      - key: FMSTAR_MCP_GATEWAY_TOKEN
+        sync: false
+
+  # Separate, read-only MCP gateway to isolate upstream tool traffic from the studio API.
+  - type: web
+    name: fmstar-mcp-gateway
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python3 mcp_gateway_server.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: FMSTAR_MCP_GATEWAY_TOKEN
+        sync: false
+      - key: FMSTAR_21ST_MCP_API_KEY
+        sync: false
+      - key: OMNIROUTE_MCP_TOKEN
+        sync: false

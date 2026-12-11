@@ -33,3 +33,7 @@ gradlew
 debug.keystore.base64
 *.jks
 *.keystore
+
+# Environment files: keep examples only; never commit real credentials.
+.env.*
+!.env.example

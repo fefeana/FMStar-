@@ -39,18 +39,24 @@ ALLOWED_ORIGINS = {
 }
 
 def resolve_cors_origin(request_origin):
-    extra_origin = os.getenv("ALLOWED_ORIGIN", "").strip().rstrip("/")
+    """Return an explicitly allowed origin; never reflect/fallback for unknown origins."""
     if not request_origin:
-        return extra_origin or "https://fefeana.github.io"
+        return ""
     cleaned = request_origin.strip().rstrip("/")
-    if (
-        cleaned in ALLOWED_ORIGINS
-        or (extra_origin and cleaned == extra_origin)
-        or cleaned.startswith("http://localhost:")
-        or cleaned.startswith("http://127.0.0.1:")
-    ):
+    configured = {
+        item.strip().rstrip("/")
+        for item in os.getenv("ALLOWED_ORIGINS", "").split(",")
+        if item.strip()
+    }
+    single_extra = os.getenv("ALLOWED_ORIGIN", "").strip().rstrip("/")
+    if single_extra:
+        configured.add(single_extra)
+    if cleaned in ALLOWED_ORIGINS or cleaned in configured:
         return cleaned
-    return extra_origin or "https://fefeana.github.io"
+    # Local development only; never allow arbitrary remote origins.
+    if re.fullmatch(r"http://(?:localhost|127\\.0\\.0\\.1):[0-9]{1,5}", cleaned):
+        return cleaned
+    return ""
 # --- END FMSTAR CORS HELPER ---
 
 _RATE_LIMIT_STORE = {}
@@ -334,7 +340,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
         }
 
     if parsed_path == "/api/v1/mcp/call":
-        gateway_url = (os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip()
+        gateway_url = resolve_mcp_gateway_url()
         if not gateway_url:
             return 503, {"ok": False, "error": "MCP gateway is not configured on this backend."}
         upstream = str(body_data.get("upstream") or "").strip()
@@ -344,7 +350,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
             return 400, {"ok": False, "error": "upstream, tool_name, and object arguments are required."}
         try:
             from scripts.mcp_compute import MCPStreamableHTTPClient
-            client = MCPStreamableHTTPClient(url=gateway_url, timeout=20)
+            client = MCPStreamableHTTPClient(url=gateway_url, token=(os.getenv("FMSTAR_MCP_GATEWAY_TOKEN") or "").strip(), timeout=20)
             result = client.call_tool("call_readonly_documentation_tool", {
                 "upstream": upstream,
                 "tool_name": tool_name,
@@ -368,6 +374,20 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
     return None
 # --- END FMSTAR API V1 GATEWAY ---
 
+def resolve_mcp_gateway_url():
+    """Normalize Render's host-only fromService value or a full MCP endpoint URL."""
+    raw = (os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip().rstrip("/")
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = "https://" + raw
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.scheme != "https" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return ""
+    if parsed.path in ("", "/"):
+        raw = raw + "/mcp"
+    return raw
+
 def get_mcp_config():
     try:
         from scripts.provider_auth import provider_status
@@ -378,8 +398,9 @@ def get_mcp_config():
         "mcp_enabled": os.getenv("MCP_ENABLED", "true").strip().lower() == "true",
         "mcp_eagle_superstars": os.getenv("MCP_EAGLE_SUPERSTARS", "true").strip().lower() == "true",
         "mcp_server_url": (os.getenv("MCP_SERVER_URL") or "").strip(),
-        "gateway_configured": bool((os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip()),
-        "gateway_url": (os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip() or None,
+        "gateway_configured": bool(resolve_mcp_gateway_url()),
+        "gateway_url": resolve_mcp_gateway_url() or None,
+        "gateway_auth_configured": bool((os.getenv("FMSTAR_MCP_GATEWAY_TOKEN") or "").strip()),
         "providers": providers,
     }
 
@@ -398,7 +419,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", resolved_origin)
         self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-FMStar-Key")
         self.send_header("Access-Control-Allow-Credentials", "true")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
@@ -446,7 +467,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
             self.send_header('Vary', 'Origin')
             self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
-            self.send_header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With')
+            self.send_header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, X-FMStar-Key')
         has_conn = any(b'connection:' in h.lower() for h in headers_buf)
         if not has_conn:
             self.send_header('Connection', 'close')
@@ -1154,13 +1175,13 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
                     self._send_json(429, {"ok": False, "error": "Too Many Requests"})
                     return
-                gateway_url = (os.getenv("FMSTAR_MCP_GATEWAY_URL") or "").strip()
+                gateway_url = resolve_mcp_gateway_url()
                 if not gateway_url:
                     self._send_json(503, {"ok": False, "error": "MCP gateway is not configured on this backend."})
                     return
                 try:
                     from scripts.mcp_compute import MCPStreamableHTTPClient
-                    client = MCPStreamableHTTPClient(url=gateway_url, timeout=15)
+                    client = MCPStreamableHTTPClient(url=gateway_url, token=(os.getenv("FMSTAR_MCP_GATEWAY_TOKEN") or "").strip(), timeout=15)
                     upstream = (query_params.get("upstream") or [""])[0].strip()
                     if upstream:
                         result = client.call_tool("discover_upstream_tools", {"upstream": upstream})
@@ -1522,17 +1543,17 @@ if __name__ == '__main__':
     os.makedirs('fmstar-project/static/outputs', exist_ok=True)
     os.makedirs('public', exist_ok=True)
 
-    def run_port_5000():
-        try:
-            print("⚔️ الساموراي جاهز! الخادم يعمل على http://127.0.0.1:5000")
-            s5000 = ThreadingSimpleServer(("", 5000), FMStarHandler)
-            s5000.serve_forever()
-        except Exception as e:
-            print(f"Port 5000 server info: {e}")
+    # Optional legacy local port for old development clients; disabled on hosted deployments.
+    if os.getenv("FMSTAR_ENABLE_LEGACY_PORT_5000", "false").strip().lower() == "true":
+        def run_port_5000():
+            try:
+                print("⚔️ FMStar legacy development listener on port 5000")
+                ThreadingSimpleServer(("127.0.0.1", 5000), FMStarHandler).serve_forever()
+            except Exception as e:
+                print(f"Legacy port 5000 disabled: {e}")
+        threading.Thread(target=run_port_5000, daemon=True).start()
 
-    threading.Thread(target=run_port_5000, daemon=True).start()
-
-    print(f"🚀 Running Light-weight Proxy & Studio Service on port {PORT}...")
+    print(f"🚀 Running canonical FMStar Studio service on port {PORT}...")
     while True:
         try:
             server = ThreadingSimpleServer(("", PORT), FMStarHandler)

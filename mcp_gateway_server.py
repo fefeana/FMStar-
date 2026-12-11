@@ -7,6 +7,7 @@ accepts arbitrary upstream URLs and never forwards unapproved tool names.
 """
 import json
 import os
+import secrets
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -42,6 +43,10 @@ READ_ONLY_TOOLS = {
     "deepwiki": {
         "ask_wiki_question", "read_wiki_contents", "read_wiki_structure",
     },
+    # Discovery is enabled for these providers; execution stays disabled until
+    # individual read-only tool names and schemas have been reviewed.
+    "21st": set(),
+    "google-developer-knowledge": set(),
     "omniroute": {
         "omniroute_get_health", "omniroute_list_combos", "omniroute_check_quota",
         "omniroute_cost_report", "omniroute_list_models_catalog",
@@ -223,6 +228,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/mcp":
             self._send(404, {"error": "not_found"})
             return
+        expected_token = (os.getenv("FMSTAR_MCP_GATEWAY_TOKEN") or "").strip()
+        if expected_token:
+            supplied = (self.headers.get("Authorization") or "").removeprefix("Bearer ").strip()
+            if not secrets.compare_digest(supplied, expected_token):
+                self._send(401, {"error": "unauthorized"})
+                return
         client_ip = self.client_address[0] if self.client_address else "unknown"
         if not _rate_allowed(client_ip):
             self._send(429, {"error": "rate_limited"})
