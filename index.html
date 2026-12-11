@@ -6,7 +6,7 @@
   const host = String(window.location.hostname || "").toLowerCase();
   const isGitHubPages = host === "fefeana.github.io";
   const isLocalOrSameHost = ["localhost", "127.0.0.1"].includes(host);
-  const isHuggingFaceSpace = host.endsWith(".hf.space");
+  const isHuggingFaceSpace = window.location.hostname.endsWith(".hf.space");
   const canonicalApi = "https://fmstar-ai-studio.onrender.com";
   let saved = "";
 
