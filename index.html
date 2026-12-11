@@ -31,7 +31,7 @@
 
   window.fmstarApiUrl = function(endpointPath) {
     const cleanPath = endpointPath.startsWith("/") ? endpointPath : "/" + endpointPath;
-    return (window.FMSTAR_API_BASE_URL || "").replace(/\\/+$/, "") + cleanPath;
+    return (window.FMSTAR_API_BASE_URL || "").replace(/\/+$/, "") + cleanPath;
   };
 })();
 </script>
