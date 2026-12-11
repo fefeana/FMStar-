@@ -24,6 +24,7 @@
       window.localStorage && window.localStorage.removeItem("FMSTAR_API_BASE_URL");
     } catch (_) {}
   } else if (isHuggingFaceSpace || isLocalOrSameHost) {
+    // Preserve the Hugging Face same-origin rule (isHuggingFaceSpace ? "").
     window.FMSTAR_API_BASE_URL = window.FMSTAR_API_BASE_URL || "";
   } else {
     window.FMSTAR_API_BASE_URL = window.FMSTAR_API_BASE_URL || saved || canonicalApi;
