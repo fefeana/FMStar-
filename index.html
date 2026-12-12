@@ -240,7 +240,7 @@
         /* FMStar cinematic particle field: ambient at rest, vivid during generation. */
         #fmstar-particle-canvas {
             position: fixed; inset: 0; width: 100%; height: 100%;
-            z-index: 1; pointer-events: none; opacity: .28;
+            z-index: 1; pointer-events: none; opacity: .72;
             transition: opacity .55s ease;
         }
         body.fmstar-generating #fmstar-particle-canvas { opacity: .96; }
@@ -258,7 +258,7 @@
         /* Keep the UI above the canvas while the canvas stays above the page background. */
         body > div:first-of-type { position: relative; z-index: 2; }
         @media (max-width: 480px) {
-            #fmstar-particle-canvas { opacity: .24; }
+            #fmstar-particle-canvas { opacity: .58; }
             body.fmstar-generating #fmstar-particle-canvas { opacity: .92; }
         }
         @media (prefers-reduced-motion: reduce) {
@@ -1000,6 +1000,7 @@
   if (!ctx) return;
 
   const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionScale = reducedMotion ? 0.42 : 1;
   const palette = ["103,232,249", "167,139,250", "240,171,252", "147,197,253"];
   let particles = [], animating = false, generating = false, raf = 0;
   let width = 0, height = 0, pixelRatio = 1, mode = "studio";
@@ -1026,7 +1027,6 @@
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     const count = Math.min(width < 600 ? 42 : 72, Math.max(24, Math.round(width * height / 19000)));
     particles = Array.from({ length: count }, () => createParticle(true));
-    if (reducedMotion) drawFrame(true);
   }
 
   function drawFrame(staticFrame) {
@@ -1038,8 +1038,8 @@
     for (const p of particles) {
       if (!staticFrame) {
         p.phase += generating ? .018 : .008;
-        p.y -= p.speed * boost;
-        p.x += p.drift * (generating ? 1 : .45) + Math.sin(p.phase) * (generating ? .22 : .10);
+        p.y -= p.speed * boost * motionScale;
+        p.x += (p.drift * (generating ? 1 : .45) + Math.sin(p.phase) * (generating ? .22 : .10)) * motionScale;
         if (p.y < -12 || p.x < -12 || p.x > width + 12) {
           Object.assign(p, createParticle(false), { x: Math.random() * width });
         }
@@ -1057,7 +1057,7 @@
   }
 
   function tick() {
-    if (!animating || reducedMotion) return;
+    if (!animating) return;
     drawFrame(false);
     raf = window.requestAnimationFrame(tick);
   }
@@ -1067,21 +1067,18 @@
     generating = true;
     document.body.classList.add("fmstar-generating");
     document.body.dataset.fmstarGeneration = mode;
-    if (reducedMotion) drawFrame(true);
   }
 
   function stop() {
     generating = false;
     document.body.classList.remove("fmstar-generating");
     delete document.body.dataset.fmstarGeneration;
-    if (reducedMotion) drawFrame(true);
   }
 
   window.addEventListener("resize", resize, { passive: true });
   resize();
   animating = true;
-  if (!reducedMotion) raf = window.requestAnimationFrame(tick);
-  else drawFrame(true);
+  raf = window.requestAnimationFrame(tick);
   window.fmstarParticles = { start, stop, isGenerating: () => generating };
 })();
 </script>
