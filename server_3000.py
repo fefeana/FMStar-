@@ -6,6 +6,7 @@ import os
 import subprocess
 import time
 import urllib.request
+import urllib.error
 import urllib.parse
 import uuid
 import zipfile
@@ -117,7 +118,7 @@ def _store_task(task_id: str, task_data: dict):
             FMSTAR_TASKS.pop(oldest_key, None)
 
 def _build_omniroute_candidates(base_url: str):
-    cleaned = (base_url or "").strip().rstrip("/")
+    cleaned = (base_url or "").strip().rstrip(" \t\r\n.,;").rstrip("/")
     if not cleaned:
         return []
     if cleaned.endswith("/chat/completions") or "/chat/completions" in cleaned or cleaned.endswith("/responses"):
@@ -137,6 +138,20 @@ def _build_omniroute_candidates(base_url: str):
             seen.append(c)
     return seen
 
+def _omniroute_models_url(base_url: str) -> str:
+    """Build the OpenAI-compatible model-list endpoint from a configured gateway URL."""
+    cleaned = (base_url or "").strip().rstrip(" \t\r\n.,;").rstrip("/")
+    if not cleaned:
+        return ""
+    for suffix in ("/chat/completions", "/responses"):
+        if cleaned.endswith(suffix):
+            cleaned = cleaned[:-len(suffix)]
+            break
+    if cleaned.endswith("/v1") or cleaned.endswith("/api/v1"):
+        return cleaned + "/models"
+    return cleaned + "/v1/models"
+
+
 def _omniroute_chat(
     prompt_text,
     system_text="You are FMStar AI Studio creative assistant.",
@@ -151,7 +166,7 @@ def _omniroute_chat(
             system_text=system_text,
         )
 
-    base_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip("/")
+    base_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip(" \t\r\n.,;").rstrip("/")
     omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
     gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     model_name = (os.getenv("OMNIROOT_MODEL") or os.getenv("OMNIROUTE_MODEL") or "gemini-2.5-flash").strip()
@@ -1191,6 +1206,62 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                         self._send_json(200, {"ok": True, "gateway": gateway_url, "tools": client.list_tools()})
                 except Exception as exc:
                     self._send_json(502, {"ok": False, "error": "MCP gateway discovery failed safely.", "detail": str(exc)[:300]})
+                return
+
+            if path_only == '/api/v1/providers':
+                omni_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip()
+                omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
+                providers = [
+                    {"id": "omniroute", "kind": "model-gateway", "configured": bool(omni_url and omni_key)},
+                    {"id": "gemini", "kind": "text", "configured": bool((os.getenv("GEMINI_API_KEY") or "").strip())},
+                    {"id": "openai", "kind": "text", "configured": bool((os.getenv("OPENAI_API_KEY") or "").strip())},
+                    {"id": "anthropic", "kind": "text", "configured": bool((os.getenv("ANTHROPIC_API_KEY") or "").strip())},
+                ]
+                self._send_json(200, {"ok": True, "providers": providers})
+                return
+
+            if path_only == '/api/v1/models':
+                base_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip()
+                omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
+                models_url = _omniroute_models_url(base_url)
+                if not models_url or not omni_key:
+                    self._send_json(503, {
+                        "ok": False,
+                        "status": "provider_not_configured",
+                        "models": [],
+                        "error": "اضبط OMNIROOT_BASE_URL و OMNIROOT_API_KEY في إعدادات خادم FMStar."
+                    })
+                    return
+                try:
+                    req = urllib.request.Request(
+                        models_url,
+                        headers={
+                            "Accept": "application/json",
+                            "Authorization": "Bearer " + omni_key,
+                            "User-Agent": "FMStar-Studio/2.1"
+                        },
+                        method="GET"
+                    )
+                    with urllib.request.urlopen(req, timeout=15) as upstream:
+                        raw = json.loads(upstream.read().decode("utf-8", errors="replace"))
+                    model_items = raw.get("data", raw.get("models", [])) if isinstance(raw, dict) else raw
+                    if not isinstance(model_items, list):
+                        model_items = []
+                    safe_models = [
+                        {"id": str(item.get("id") or item.get("name") or ""), "owned_by": item.get("owned_by")}
+                        for item in model_items if isinstance(item, dict) and (item.get("id") or item.get("name"))
+                    ]
+                    self._send_json(200, {"ok": True, "provider": "omniroute", "models": safe_models})
+                except urllib.error.HTTPError as exc:
+                    self._send_json(502, {
+                        "ok": False, "status": "upstream_http_error",
+                        "upstream_status": int(exc.code), "models": []
+                    })
+                except Exception:
+                    self._send_json(502, {
+                        "ok": False, "status": "upstream_unavailable", "models": [],
+                        "error": "تعذر جلب قائمة النماذج من بوابة OmniRoute."
+                    })
                 return
 
             # Health check endpoints
