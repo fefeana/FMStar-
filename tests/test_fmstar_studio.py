@@ -78,6 +78,35 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertFalse(data.get("omniroute_configured"))
         self.assertEqual(allow_origin, "https://fefeana.github.io")
 
+    def test_providers_endpoint_reports_readiness_without_secrets(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/api/v1/providers", headers={"Origin": "https://fefeana.github.io"})
+        resp = conn.getresponse()
+        raw = resp.read().decode("utf-8")
+        data = json.loads(raw)
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertTrue(data.get("ok"))
+        self.assertIn("omniroute", [item["id"] for item in data.get("providers", [])])
+        self.assertNotIn("API_KEY", raw)
+
+    def test_models_endpoint_explains_missing_gateway_credentials(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/api/v1/models", headers={"Origin": "https://fefeana.github.io"})
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 503)
+        self.assertEqual(data.get("status"), "provider_not_configured")
+        self.assertEqual(data.get("models"), [])
+
+    def test_omniroute_models_url_normalizes_completion_suffix_and_punctuation(self):
+        import server_3000
+        self.assertEqual(
+            server_3000._omniroute_models_url("https://cloud.omniroute.online/v1/chat/completions."),
+            "https://cloud.omniroute.online/v1/models",
+        )
+
     def test_cors_options_for_github_pages(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request(
