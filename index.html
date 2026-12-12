@@ -904,7 +904,7 @@
           await window.fmstarGenerateAndPreview(
             { prompt: promptVal, agent: agentVal, mode: window.fmstarReferenceImageData ? "فيديو" : "studio" },
             {
-              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
+              endpoints: ["/api/v1/studio/generate", "/api/v1/bridge/run", "/api/generate"],
               previewSelector: "#fmstar-live-preview",
               downloadSelector: "#fmstar-live-dl-btn"
             }
@@ -959,9 +959,10 @@
     buttons.forEach((btn) => {
       if (btn.id === "fmstar-live-gen-btn" || btn.id === "fmstar-live-dl-btn" || btn.id === "generateBtn") return;
       if (btn.dataset.fmstarBound === "1") return;
+      // Bind only explicitly marked generation actions. Never infer actions from
+      // visible text: tool chips such as "أغنية" are selectors, not generate buttons.
+      if (btn.getAttribute("data-fmstar-action") !== "generate") return;
       const label = (btn.innerText || btn.textContent || "").trim();
-      const isGenerateBtn = /(توليد|إنشاء|generate|معاينة|preview|شعر|أغنية|audio|song|poem)/i.test(label);
-      if (!isGenerateBtn) return;
 
       btn.dataset.fmstarBound = "1";
       btn.addEventListener("click", async () => {
@@ -973,7 +974,7 @@
           await window.fmstarGenerateAndPreview(
             { prompt: promptText, action: label, agent: agentVal },
             {
-              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
+              endpoints: ["/api/v1/studio/generate", "/api/v1/bridge/run", "/api/generate"],
               previewSelector: "#fmstar-live-preview",
               downloadSelector: "#fmstar-live-dl-btn"
             }
