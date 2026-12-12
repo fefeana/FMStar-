@@ -266,6 +266,51 @@
             #fmstar-particle-canvas { transition: none; }
         }
 
+
+        /* FMStar user-facing generation stage: animated beat waveform, no engine chatter. */
+        #resultBox.fmstar-result-active {
+            display: block;
+            max-height: 420px;
+            overflow-y: auto;
+            border-color: rgba(103,232,249,.48);
+            background: linear-gradient(145deg, rgba(8,15,34,.94), rgba(23,18,50,.90));
+        }
+        .fmstar-generation-stage {
+            min-height: 150px; display:flex; flex-direction:column;
+            align-items:center; justify-content:center; gap:16px; text-align:center;
+            padding:22px 8px;
+        }
+        .fmstar-generation-title {
+            color:#f8fafc; font-weight:800; font-size:15px;
+            text-shadow:0 0 18px rgba(103,232,249,.45);
+        }
+        .fmstar-generation-subtitle { color:#a5b4fc; font-size:11px; }
+        .fmstar-beat-wave {
+            width:min(100%,290px); height:76px; display:flex; align-items:center;
+            justify-content:center; gap:3px; overflow:hidden;
+            filter:drop-shadow(0 0 10px rgba(103,232,249,.35));
+        }
+        .fmstar-beat-wave span {
+            display:block; width:4px; min-width:2px; height:14%;
+            border-radius:99px;
+            background:linear-gradient(180deg,#f0abfc 0%,#67e8f9 48%,#818cf8 100%);
+            box-shadow:0 0 9px rgba(103,232,249,.55);
+            transform-origin:center;
+            animation:fmstarBeatWave .82s ease-in-out infinite alternate;
+            animation-delay:calc(var(--beat-i) * -37ms);
+        }
+        @keyframes fmstarBeatWave {
+            0% { height:10%; opacity:.52; transform:scaleY(.72); }
+            45% { height:var(--beat-height,68%); opacity:1; }
+            100% { height:18%; opacity:.72; transform:scaleY(.82); }
+        }
+        .fmstar-output-text { white-space:pre-wrap; line-height:1.95; color:#e2e8f0; }
+        .fmstar-result-heading { color:#67e8f9; font-weight:800; margin-bottom:10px; }
+        #fmstar-live-studio-dock { display:none !important; }
+        @media (prefers-reduced-motion: reduce) {
+            .fmstar-beat-wave span { animation-duration:2.4s; }
+        }
+
     </style>
 </head>
 <body class="flex justify-center p-4 pb-10">
@@ -510,6 +555,23 @@
         // Initialize state
         audioBarsContainer.classList.add('audio-bars-paused');
 
+        // User-facing generation state. Technical bridge/provider details stay in diagnostics.
+        function showFmstarGenerationStage() {
+            const resultBox = document.getElementById('resultBox');
+            const bars = Array.from({ length:  fortyTwo() }, (_, i) =>
+                '<span style="--beat-i:' + i + ';--beat-height:' + (28 + ((i * 17) % 68)) + '%"></span>'
+            ).join('');
+            resultBox.classList.remove('hidden');
+            resultBox.classList.add('fmstar-result-active');
+            resultBox.innerHTML =
+                '<div class="fmstar-generation-stage" role="status" aria-live="polite">' +
+                  '<div class="fmstar-generation-title">جاري التوليد…</div>' +
+                  '<div class="fmstar-beat-wave" aria-hidden="true">' + bars + '</div>' +
+                  '<div class="fmstar-generation-subtitle">FMStar يصنع شيئاً مميزاً لك</div>' +
+                '</div>';
+        }
+        function fortyTwo() { return 42; }
+
         // --- Secure Backend API Generation ---
         async function generateContent() {
             const promptText = promptInput.value.trim();
@@ -528,8 +590,8 @@
 
             btn.disabled = true;
             if (window.fmstarParticles) window.fmstarParticles.start(selectedTool);
-            btnText.innerHTML = 'يتصل بمحرك OmniRoute <div class="spinner"></div>';
-            resultBox.classList.add('hidden');
+            btnText.innerHTML = 'جاري التوليد <div class="spinner"></div>';
+            showFmstarGenerationStage();
             if ('speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
             }
@@ -571,15 +633,20 @@
                     throw new Error('وصل رد من المزود لكنه لا يحتوي على محتوى قابل للعرض.');
                 }
 
-                const providerInfo = data.provider
-                    ? '\n\nالمحرك: ' + data.provider + (data.model ? ' — ' + data.model : '')
-                    : '';
-                const videoNotice = selectedTool === 'فيديو'
-                    ? '\n\nتنبيه إنتاجي: الناتج الحالي حزمة إعداد وسيناريو ومشاهد وموجهات. إنشاء ملف فيديو فعلي يتطلب توصيل محرك فيديو واختباره.'
-                    : '';
-
                 resultBox.classList.remove('hidden');
-                resultBox.innerText = generatedResult + providerInfo + videoNotice;
+                resultBox.classList.add('fmstar-result-active');
+                resultBox.innerHTML = '<div class="fmstar-result-heading">اكتمل التوليد ✨</div>';
+                const outputNode = document.createElement('div');
+                outputNode.className = 'fmstar-output-text';
+                outputNode.textContent = generatedResult;
+                resultBox.appendChild(outputNode);
+                if (selectedTool === 'فيديو') {
+                    const videoNotice = document.createElement('p');
+                    videoNotice.className = 'fmstar-generation-subtitle';
+                    videoNotice.style.marginTop = '14px';
+                    videoNotice.textContent = 'هذه معاينة للسيناريو وتجهيز المشاهد؛ ملف الفيديو النهائي يتطلب محرك فيديو متصلاً.';
+                    resultBox.appendChild(videoNotice);
+                }
 
                 // Recite text outputs only; do not read a full video production brief aloud.
                 if ('speechSynthesis' in window && generatedResult && selectedTool !== 'فيديو') {
@@ -591,10 +658,12 @@
                 }
             } catch (error) {
                 resultBox.classList.remove('hidden');
-                const message = error && error.name === 'AbortError'
-                    ? 'انتهت مهلة الاتصال بمحرك الإنتاج. حاول مرة أخرى بعد التأكد من حالة الخادم.'
-                    : error.message;
-                resultBox.innerText = `⚠️ لم يكتمل الإنتاج: ${message}`;
+                resultBox.classList.add('fmstar-result-active');
+                resultBox.innerHTML = '<div class="fmstar-generation-stage" role="status">' +
+                    '<div class="fmstar-generation-title">تعذر إكمال التوليد هذه المرة</div>' +
+                    '<div class="fmstar-generation-subtitle">تحقق من الاتصال ثم حاول مجدداً.</div>' +
+                    '</div>';
+                console.warn('[FMStar] Generation request failed:', error);
             } finally {
                 if (window.fmstarParticles) window.fmstarParticles.stop();
                 window.clearTimeout(requestTimer);
