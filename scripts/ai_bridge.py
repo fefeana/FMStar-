@@ -34,7 +34,7 @@ def check_tools():
 
 
 def _build_omniroute_candidates(base_url: str):
-    cleaned = (base_url or "").strip().rstrip("/")
+    cleaned = (base_url or "").strip().rstrip(" \t\r\n.,;").rstrip("/")
     if not cleaned:
         return []
     if cleaned.endswith("/chat/completions") or "/chat/completions" in cleaned or cleaned.endswith("/responses"):
@@ -124,7 +124,7 @@ def _try_cli_agent(prompt_text: str, agent: str = "auto", system_text: str = "",
 
 
 def _try_omniroute(prompt_text: str, agent: str = "auto", system_text: str = "", timeout: int = 25):
-    env_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip("/")
+    env_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip(" \t\r\n.,;").rstrip("/")
     omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
     model_name = (os.getenv("OMNIROOT_MODEL") or os.getenv("OMNIROUTE_MODEL") or AGENT_MODELS.get(agent, "gemini-2.5-flash")).strip()
 
