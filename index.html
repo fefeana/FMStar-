@@ -535,7 +535,7 @@
             }
 
             const controller = new AbortController();
-            const requestTimer = window.setTimeout(() => controller.abort(), 35000);
+            const requestTimer = window.setTimeout(() => controller.abort(), 90000);
             try {
                 const response = await fetch(SECURE_GENERATE_API, {
                     method: 'POST',
