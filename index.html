@@ -442,7 +442,7 @@
         let currentTrackIdx = 0;
         let isMusicPlaying = false;
         let audioContext = null;
-        let synthInterval = null;
+        let synthNodes = [];
 
         const toggleBtn = document.getElementById('toggleEffects');
         const effectsPanel = document.getElementById('effectsPanel');
@@ -486,47 +486,74 @@
             });
         });
 
-        // --- Web Audio Synthesizer (Realistic Night Melodic Waves) ---
-        function playChime(freq, duration = 0.4) {
-            try {
-                if (!audioContext) {
-                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                }
-                if (audioContext.state === 'suspended') {
-                    audioContext.resume();
-                }
-                const osc = audioContext.createOscillator();
-                const gain = audioContext.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(freq, audioContext.currentTime);
-                gain.gain.setValueAtTime(0.12, audioContext.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
-                osc.connect(gain);
-                gain.connect(audioContext.destination);
-                osc.start();
-                osc.stop(audioContext.currentTime + duration);
-            } catch (e) {}
+        // --- FMStar ambient radio preview (soft sustained chord, not game-like beeps) ---
+        function stopAmbientRadio() {
+            const now = audioContext ? audioContext.currentTime : 0;
+            synthNodes.forEach(({ oscillator, gain }) => {
+                try {
+                    gain.gain.cancelScheduledValues(now);
+                    gain.gain.setTargetAtTime(0.0001, now, 0.12);
+                    oscillator.stop(now + 0.6);
+                } catch (e) {}
+            });
+            synthNodes = [];
         }
 
-        function togglePlayMusic() {
-            isMusicPlaying = !isMusicPlaying;
-            if (isMusicPlaying) {
-                audioBarsContainer.classList.remove('audio-bars-paused');
-                playIconSvg.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-                
-                // Play melodic ambient chord pattern
-                const melodyNotes = [329.63, 392.00, 493.88, 587.33, 659.25]; // E minor scale
-                let noteIdx = 0;
-                synthInterval = setInterval(() => {
-                    if (isMusicPlaying) {
-                        playChime(melodyNotes[noteIdx % melodyNotes.length], 0.6);
-                        noteIdx++;
-                    }
-                }, 600);
-            } else {
+        async function startAmbientRadio() {
+            const AudioCtor = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtor) throw new Error('Web Audio is not supported in this browser.');
+            if (!audioContext || audioContext.state === 'closed') audioContext = new AudioCtor();
+            if (audioContext.state === 'suspended') await audioContext.resume();
+
+            const now = audioContext.currentTime;
+            const master = audioContext.createGain();
+            master.gain.setValueAtTime(0.0001, now);
+            master.gain.exponentialRampToValueAtTime(0.045, now + 1.8);
+            master.connect(audioContext.destination);
+
+            // A warm, sustained E-minor ambient chord; no short arcade-style tones.
+            [164.81, 196.00, 246.94, 329.63].forEach((frequency, index) => {
+                const oscillator = audioContext.createOscillator();
+                const voiceGain = audioContext.createGain();
+                oscillator.type = index === 3 ? 'sine' : 'triangle';
+                oscillator.frequency.setValueAtTime(frequency, now);
+                voiceGain.gain.setValueAtTime(index === 3 ? 0.12 : 0.2, now);
+                oscillator.connect(voiceGain);
+                voiceGain.connect(master);
+                oscillator.start(now);
+                synthNodes.push({ oscillator, gain: voiceGain });
+            });
+            synthNodes.push({ oscillator: { stop: (when) => {
+                master.gain.cancelScheduledValues(audioContext.currentTime);
+                master.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.12);
+                synthNodes.slice().forEach(({ oscillator }) => {
+                    try { if (oscillator !== synthNodes[synthNodes.length - 1]?.oscillator) oscillator.stop(when); } catch (e) {}
+                });
+            } }, gain: master });
+        }
+
+        async function togglePlayMusic() {
+            const button = document.getElementById('mainPlayBtn');
+            try {
+                if (!isMusicPlaying) {
+                    await startAmbientRadio();
+                    isMusicPlaying = true;
+                    audioBarsContainer.classList.remove('audio-bars-paused');
+                    playIconSvg.innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+                    if (button) button.setAttribute('aria-label', 'إيقاف البث التجريبي');
+                } else {
+                    stopAmbientRadio();
+                    isMusicPlaying = false;
+                    audioBarsContainer.classList.add('audio-bars-paused');
+                    playIconSvg.innerHTML = '<path d="M8 5v14l11-7z"/>';
+                    if (button) button.setAttribute('aria-label', 'تشغيل البث التجريبي');
+                }
+            } catch (error) {
+                isMusicPlaying = false;
                 audioBarsContainer.classList.add('audio-bars-paused');
                 playIconSvg.innerHTML = '<path d="M8 5v14l11-7z"/>';
-                clearInterval(synthInterval);
+                if (button) button.setAttribute('aria-label', 'تشغيل البث التجريبي');
+                console.warn('[FMStar] Radio preview could not start:', error);
             }
         }
 
@@ -537,9 +564,6 @@
             const paginationStr = `${currentTrackIdx + 1} / ${playlist.length}`;
             trackPaginationText.innerText = paginationStr;
             bottomPagination.innerText = paginationStr;
-            if (isMusicPlaying) {
-                playChime(440, 0.3);
-            }
         }
 
         function nextTrack() {
