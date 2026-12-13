@@ -356,7 +356,7 @@
                             <h2 id="currentTrackTitle" class="text-3xl font-extrabold text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">ليلة من صنعك</h2>
                         </div>
                         
-                        <button id="mainPlayBtn" onclick="togglePlayMusic()" class="w-16 h-16 rounded-full bg-[#FF00D4] flex items-center justify-center shadow-[0_0_30px_rgba(255,0,212,0.6)] hover:scale-105 active:scale-95 transition-transform" title="تشغيل / إيقاف">
+                        <button id="mainPlayBtn" onclick="togglePlayMusic()" aria-label="تشغيل البث التجريبي" class="w-16 h-16 rounded-full bg-[#FF00D4] flex items-center justify-center shadow-[0_0_30px_rgba(255,0,212,0.6)] hover:scale-105 active:scale-95 transition-transform" title="تشغيل / إيقاف">
                             <svg id="playIconSvg" class="w-6 h-6 text-white ml-1" fill="currentColor" viewBox="0 0 24 24">
                                 <path d="M8 5v14l11-7z"/>
                             </svg>
@@ -443,6 +443,7 @@
         let isMusicPlaying = false;
         let audioContext = null;
         let synthNodes = [];
+        let radioMasterGain = null;
 
         const toggleBtn = document.getElementById('toggleEffects');
         const effectsPanel = document.getElementById('effectsPanel');
@@ -488,15 +489,19 @@
 
         // --- FMStar ambient radio preview (soft sustained chord, not game-like beeps) ---
         function stopAmbientRadio() {
-            const now = audioContext ? audioContext.currentTime : 0;
-            synthNodes.forEach(({ oscillator, gain }) => {
+            if (!audioContext) return;
+            const now = audioContext.currentTime;
+            if (radioMasterGain) {
                 try {
-                    gain.gain.cancelScheduledValues(now);
-                    gain.gain.setTargetAtTime(0.0001, now, 0.12);
-                    oscillator.stop(now + 0.6);
+                    radioMasterGain.gain.cancelScheduledValues(now);
+                    radioMasterGain.gain.setTargetAtTime(0.0001, now, 0.12);
                 } catch (e) {}
+            }
+            synthNodes.forEach(({ oscillator }) => {
+                try { oscillator.stop(now + 0.7); } catch (e) {}
             });
             synthNodes = [];
+            radioMasterGain = null;
         }
 
         async function startAmbientRadio() {
@@ -506,12 +511,12 @@
             if (audioContext.state === 'suspended') await audioContext.resume();
 
             const now = audioContext.currentTime;
-            const master = audioContext.createGain();
-            master.gain.setValueAtTime(0.0001, now);
-            master.gain.exponentialRampToValueAtTime(0.045, now + 1.8);
-            master.connect(audioContext.destination);
+            radioMasterGain = audioContext.createGain();
+            radioMasterGain.gain.setValueAtTime(0.0001, now);
+            radioMasterGain.gain.exponentialRampToValueAtTime(0.045, now + 1.8);
+            radioMasterGain.connect(audioContext.destination);
 
-            // A warm, sustained E-minor ambient chord; no short arcade-style tones.
+            // Warm sustained E-minor ambient chord instead of short arcade-style beeps.
             [164.81, 196.00, 246.94, 329.63].forEach((frequency, index) => {
                 const oscillator = audioContext.createOscillator();
                 const voiceGain = audioContext.createGain();
@@ -519,17 +524,10 @@
                 oscillator.frequency.setValueAtTime(frequency, now);
                 voiceGain.gain.setValueAtTime(index === 3 ? 0.12 : 0.2, now);
                 oscillator.connect(voiceGain);
-                voiceGain.connect(master);
+                voiceGain.connect(radioMasterGain);
                 oscillator.start(now);
                 synthNodes.push({ oscillator, gain: voiceGain });
             });
-            synthNodes.push({ oscillator: { stop: (when) => {
-                master.gain.cancelScheduledValues(audioContext.currentTime);
-                master.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.12);
-                synthNodes.slice().forEach(({ oscillator }) => {
-                    try { if (oscillator !== synthNodes[synthNodes.length - 1]?.oscillator) oscillator.stop(when); } catch (e) {}
-                });
-            } }, gain: master });
         }
 
         async function togglePlayMusic() {
@@ -549,6 +547,7 @@
                     if (button) button.setAttribute('aria-label', 'تشغيل البث التجريبي');
                 }
             } catch (error) {
+                stopAmbientRadio();
                 isMusicPlaying = false;
                 audioBarsContainer.classList.add('audio-bars-paused');
                 playIconSvg.innerHTML = '<path d="M8 5v14l11-7z"/>';
