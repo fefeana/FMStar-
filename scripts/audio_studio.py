@@ -42,7 +42,7 @@ def get_audio_provider_status() -> Dict[str, Any]:
     }
 
 
-def generate_vibevoice_speech(text: str, output_dir: str | Path | None = None) -> Dict[str, Any]:
+def generate_vibevoice_speech(text: str, voice: str = "", language: str = "", output_dir: str | Path | None = None) -> Dict[str, Any]:
     clean_text = str(text or "").strip()
     if not clean_text:
         raise ValueError("text is required")
@@ -58,8 +58,8 @@ def generate_vibevoice_speech(text: str, output_dir: str | Path | None = None) -
     payload = {
         "model": _env("VIBEVOICE_MODEL", "vibevoice-realtime-0.5b"),
         "input": clean_text,
-        "voice": _env("VIBEVOICE_DEFAULT_VOICE", "default"),
-        "language": _env("VIBEVOICE_DEFAULT_LANGUAGE", "en"),
+        "voice": str(voice or _env("VIBEVOICE_DEFAULT_VOICE", "default"))[:120],
+        "language": str(language or _env("VIBEVOICE_DEFAULT_LANGUAGE", "en"))[:16],
         "response_format": "mp3",
     }
     import json
