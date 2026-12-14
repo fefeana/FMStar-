@@ -9,6 +9,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+import urllib.parse
 from typing import Any, Dict
 
 
@@ -22,6 +23,9 @@ def submit_video_job(*, prompt: str, production_plan: str = "",
     endpoint = (os.getenv("FMSTAR_VIDEO_API_URL") or "").strip()
     if not endpoint:
         raise RuntimeError("Video generation worker is not configured.")
+    parsed_endpoint = urllib.parse.urlparse(endpoint)
+    if parsed_endpoint.scheme != "https" and parsed_endpoint.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise RuntimeError("Video worker endpoint must use HTTPS outside local development.")
     if len(reference_image) > 7 * 1024 * 1024:
         raise ValueError("Reference image payload exceeds 7 MiB.")
     if reference_image and not reference_image.startswith(("data:image/png;base64,",
@@ -57,14 +61,19 @@ def submit_video_job(*, prompt: str, production_plan: str = "",
         raise RuntimeError(str(result.get("error") or "Video worker did not accept the job."))
     status = str(result.get("status") or "queued").lower()
     video_url = str(result.get("video_url") or "").strip()
+    task_id = str(result.get("task_id") or result.get("id") or "").strip()
     if video_url and not (video_url.startswith("https://") or video_url.startswith("/")):
         raise RuntimeError("Video worker returned an unsafe video URL.")
+    if status in {"failed", "error", "cancelled", "canceled"}:
+        raise RuntimeError(str(result.get("error") or "Video worker reported a failed job."))
     if status in {"completed", "succeeded", "success"} and not video_url:
         raise RuntimeError("Video worker marked the job complete without a video URL.")
+    if not video_url and not task_id:
+        raise RuntimeError("Video worker accepted the request without a task ID or completed video URL.")
     return {
         "ok": True,
         "status": "completed" if video_url else "queued",
-        "task_id": str(result.get("task_id") or result.get("id") or ""),
+        "task_id": task_id,
         "video_url": video_url or None,
         "provider": str(result.get("provider") or "external-video-worker"),
         "note": str(result.get("note") or ("Video is rendering." if not video_url else "Video is ready.")),
