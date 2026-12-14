@@ -517,6 +517,13 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed_post_path = urllib.parse.urlparse(self.path).path
+        # Global request-body ceiling protects legacy and v1 POST routes before
+        # any route-specific parser or downstream service can consume the body.
+        global_length, global_len_err = self._safe_content_length(max_bytes=8 * 1024 * 1024)
+        if global_len_err:
+            status = 413 if global_len_err == "Payload too large" else 400
+            self._send_json(status, {"ok": False, "error": global_len_err})
+            return
         if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run", "/api/v1/mcp/call"):
             try:
                 if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
