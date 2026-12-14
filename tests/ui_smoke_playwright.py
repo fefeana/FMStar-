@@ -71,13 +71,14 @@ class FMStarBrowserSmokeTests(unittest.TestCase):
             browser = playwright.chromium.launch(headless=True)
             page = browser.new_page(viewport={"width": 390, "height": 844})
             page.on("pageerror", lambda error: page_errors.append(str(error)))
-            page.route(API_ORIGIN + "/**", mock_api)
             page.route("https://**", lambda route: route.abort())
+            page.route(API_ORIGIN + "/**", mock_api)
             page.goto(INDEX_HTML.as_uri(), wait_until="domcontentloaded")
 
             self.assertEqual(page.title(), "Star FM | AI Studio")
             self.assertEqual(page.locator("#fmstarAudioProviderStatus").count(), 1)
             page.locator("#fmstarAudioProviderStatus").wait_for()
+            page.get_by_text("VibeVoice: غير مربوط", exact=False).wait_for(timeout=10000)
             page.locator('.tool-chip[data-tool="فيديو"]').click()
             page.locator("#promptInput").fill("قصة قصيرة عن طفل يكتشف عالماً سحرياً")
 
