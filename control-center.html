@@ -23,6 +23,7 @@ main{max-width:1100px;margin:auto;display:grid;gap:16px}.top,.panel,.metric{bord
 <div class="metric"><b>قياسات الأداء</b><span id="metricsState">—</span></div>
 </div>
 <section class="panel"><div class="row" style="justify-content:space-between"><h2>صحة النظام</h2><button class="secondary" id="refresh">تحديث الفحص</button></div><div class="output" id="health">بانتظار الفحص.</div><p class="small">لن تعرض اللوحة نجاح توليد أو أرقام سرعة غير مقاسة. سيظهر هنا فقط ما يؤكده الخادم.</p></section>
+<section class="panel"><h2>الموصلات والعمليات</h2><p>حالة إعداد موصلات MCP وعدد المهام الموجودة في ذاكرة الخادم الحالية، دون عرض محتوى المستخدم أو مفاتيحه.</p><div id="providerList" class="chatlog"><div class="bubble">بانتظار الفحص.</div></div><div class="output" id="taskSummary">بانتظار ملخص المهام.</div><p class="small">ملخص المهام مؤقت في ذاكرة الخادم وقد يختفي عند إعادة تشغيله. لا يمثل سجلًا تاريخيًا دائمًا.</p></section>
 <section class="panel"><h2>مساعد FMStar الذكي</h2><p>إذا علقت عملية أو ظهر خطأ، الصق رسالة الخطأ أو صف ما حدث. سيشخّص المساعد السبب ويقترح إصلاحًا آمنًا.</p><div class="chatlog" id="chatlog"><div class="bubble ai">مرحبًا! أستطيع مساعدتك في تشخيص مشاكل FMStar وشرح الإصلاحات. لا أغيّر ملفات المشروع تلقائيًا من هذه النافذة.</div></div><div class="field"><textarea id="message" maxlength="2500" placeholder="اكتب المشكلة أو الصق رسالة الخطأ..."></textarea></div><div class="row"><button id="send">إرسال إلى AI</button><button class="secondary" id="diagnose">تشخيص الاتصال الآن</button><button class="secondary" id="disconnect">إنهاء الجلسة</button></div><p class="small" id="chatStatus" aria-live="polite"></p></section>
 </section>
 </main>
@@ -33,7 +34,30 @@ const base="https://fmstar-ai-studio.onrender.com";
 const headers=()=>({"Authorization":"Bearer "+token,"Content-Type":"application/json"});
 async function api(path,options={}){const r=await fetch(base+path,{...options,headers:{...headers(),...(options.headers||{})},cache:"no-store"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||d.message||("HTTP "+r.status));return d}
 function state(id,value,ok){$(id).textContent=value;$(id).className=ok===true?"good":ok===false?"bad":"warn"}
-async function refresh(){ $("connection").textContent="جارٍ الفحص...";try{const d=await api("/api/v1/control/status");state("serviceState",d.service||"غير معروف",true);state("omniState",d.providers?.omniroute?"مهيأ":"غير مهيأ",!!d.providers?.omniroute);state("geminiState",d.providers?.gemini?"مهيأ":"غير مهيأ",!!d.providers?.gemini);state("metricsState",d.telemetry?.available?"متاحة":"غير مفعّلة بعد",!!d.telemetry?.available);$("health").textContent=JSON.stringify(d,null,2);$("connection").textContent="متصل وآمن";$("connection").className="status good"}catch(e){$("connection").textContent="تعذر الفحص";$("connection").className="status bad";$("health").textContent=e.message;throw e}}
+async function refresh(){
+ $("connection").textContent="جارٍ الفحص...";
+ try{
+  const d=await api("/api/v1/control/status");
+  state("serviceState",d.service||"غير معروف",true);
+  state("omniState",d.providers?.omniroute?"مهيأ":"غير مهيأ",!!d.providers?.omniroute);
+  state("geminiState",d.providers?.gemini?"مهيأ":"غير مهيأ",!!d.providers?.gemini);
+  state("metricsState",d.telemetry?.available?"متاحة":"غير مفعّلة بعد",!!d.telemetry?.available);
+  $("health").textContent=JSON.stringify(d,null,2);
+  const list=$("providerList");list.replaceChildren();
+  const mcp=d.providers?.mcp||{};
+  for(const [name,details] of Object.entries(mcp)){
+   const item=document.createElement("div");item.className="bubble";
+   item.textContent=name+": "+(details.configured?"بيانات الاعتماد مهيأة":"غير مهيأ")+" · "+(details.authentication||"حالة غير معروفة");
+   list.appendChild(item);
+  }
+  if(!Object.keys(mcp).length){const item=document.createElement("div");item.className="bubble";item.textContent="لا توجد بيانات موصلات MCP متاحة.";list.appendChild(item)}
+  const tasks=d.tasks||{};const counts=tasks.by_status||{};
+  $("taskSummary").textContent="المهام المحفوظة مؤقتًا: "+(tasks.total??0)+"\n"+Object.entries(counts).map(([k,v])=>k+": "+v).join(" · ");
+  $("connection").textContent="متصل وآمن";$("connection").className="status good";
+ }catch(e){
+  $("connection").textContent="تعذر الفحص";$("connection").className="status bad";$("health").textContent=e.message;throw e;
+ }
+}
 function bubble(role,text){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("chatlog").appendChild(el);$("chatlog").scrollTop=$("chatlog").scrollHeight}
 async function connect(){token=$("token").value.trim();if(token.length<32){$("authMessage").textContent="رمز الوصول غير صالح أو قصير.";return}try{await refresh();$("dashboard").classList.remove("hidden");$("authPanel").classList.add("hidden");$("token").value=""}catch(e){token="";$("authMessage").textContent="فشل الدخول: "+e.message}}
 async function send(prompt){if(busy)return;if(!prompt.trim())return;bubble("user",prompt);$("message").value="";busy=true;$("send").disabled=true;$("chatStatus").textContent="جارٍ الاتصال بالمساعد...";try{const d=await api("/api/v1/control/chat",{method:"POST",body:JSON.stringify({prompt})});bubble("ai",d.reply||"لم تصل إجابة.");$("chatStatus").textContent=d.degraded?"رد احتياطي محلي؛ لم يتأكد اتصال نموذج AI حي.":("تم الرد عبر "+(d.provider||"AI"));}catch(e){bubble("ai","تعذر الوصول للمساعد: "+e.message);$("chatStatus").textContent="فشل الطلب."}finally{busy=false;$("send").disabled=false}}
