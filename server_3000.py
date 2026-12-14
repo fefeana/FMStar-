@@ -1208,11 +1208,14 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                         "error": "لوحة التحكم غير مهيأة أو رمز الوصول غير صحيح."
                     })
                     return
+                omni_remote_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip()
+                omni_remote_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
+                omni_local_url = (os.getenv("OMNIROOT_LOCAL_URL") or os.getenv("OMNIROUTE_LOCAL_URL") or "").strip()
                 self._send_json(200, {
                     "ok": True,
                     "service": "FMStar backend online",
                     "providers": {
-                        "omniroute": bool((os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()),
+                        "omniroute": bool((omni_remote_url and omni_remote_key) or omni_local_url),
                         "gemini": bool((os.getenv("GEMINI_API_KEY") or "").strip())
                     },
                     "telemetry": {
