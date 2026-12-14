@@ -14,7 +14,7 @@ If the environment variable is missing or shorter than 32 characters, the API fa
 
 ## API
 - `GET /api/v1/control/status`: token-protected service/provider configuration status. It does not return secret values.
-- `POST /api/v1/control/chat`: token-protected support prompt, limited to 2,500 characters and 10 requests per minute per observed peer address.
+- `POST /api/v1/control/chat`: token-protected support prompt, limited to 2,500 characters and 10 support messages per minute per observed peer address. Authentication attempts are separately limited to 20 per minute per peer address.
 
 Both endpoints require `Authorization: Bearer <FMSTAR_CONTROL_TOKEN>`. CORS remains restricted to configured origins.
 
