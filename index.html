@@ -585,7 +585,7 @@
                 const connected = [vibevoiceReady, musicReady, sfxReady].filter(Boolean).length;
                 const statusNode = document.getElementById('fmstarAudioProviderStatus');
                 statusNode.textContent = connected
-                    ? 'محركات متصلة: ' + connected + ' من 3 — VibeVoice ' + (vibevoiceReady ? 'متصل' : 'غير متصل')
+                    ? 'محركات مهيأة: ' + connected + ' من 3 — VibeVoice ' + (vibevoiceReady ? 'مهيأ' : 'غير مهيأ')
                     : 'وضع التجهيز: لم تُربط بعد محركات الكلام والموسيقى والمؤثرات.';
                 statusNode.className = connected ? 'text-[10px] text-cyan-200 mb-3' : 'text-[10px] text-amber-200 mb-3';
             })
@@ -809,7 +809,7 @@
                 if (selectedTool === 'فيديو') {
                     if (data.video_url) {
                         const videoPlayer = document.createElement('video');
-                        videoPlayer.src = data.video_url;
+                        videoPlayer.src = data.video_url.startsWith('/') ? window.fmstarApiUrl(data.video_url) : data.video_url;
                         videoPlayer.controls = true;
                         videoPlayer.playsInline = true;
                         videoPlayer.className = 'w-full mt-4 rounded-xl border border-cyan-300/30';
