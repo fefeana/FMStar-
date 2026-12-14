@@ -10,7 +10,7 @@ import os
 import uuid
 from pathlib import Path
 from typing import Any, Dict
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 from urllib.request import Request, urlopen
 
 
@@ -52,6 +52,9 @@ def generate_vibevoice_speech(text: str, voice: str = "", language: str = "", ou
     base_url = _env("VIBEVOICE_BASE_URL").rstrip("/") + "/"
     if not base_url.strip("/"):
         raise RuntimeError("VibeVoice provider is not configured; set VIBEVOICE_BASE_URL.")
+    parsed_base = urlparse(base_url)
+    if parsed_base.scheme != "https" and parsed_base.hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise RuntimeError("VibeVoice endpoint must use HTTPS outside local development.")
     endpoint = _env("VIBEVOICE_TTS_PATH", "/v1/audio/speech").strip()
     endpoint = endpoint.lstrip("/")
     url = urljoin(base_url, endpoint)
