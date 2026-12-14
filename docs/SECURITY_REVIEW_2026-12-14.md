@@ -26,12 +26,13 @@ CORS is not authentication and does not stop direct HTTP clients. The MCP gatewa
 
 Required remediation: define a real user/session identity and authorization policy. Keep public creative generation explicitly rate-limited if anonymous use is intended; protect administrative, bridge, task, and MCP operations. Never put a server secret in GitHub Pages or Android client code.
 
-### High — client-controlled forwarding header defeats IP-based rate limits
-- `_get_client_ip()` trusts the first `X-Forwarded-For` value supplied by the request.
-- `check_rate_limit()` uses that value as the rate-limit key.
-- Direct clients can rotate the header and bypass per-IP throttling unless a trusted-proxy boundary is enforced.
+### High — client-controlled forwarding header defeated IP-based rate limits (partially mitigated in this PR)
+- The old implementation trusted the first `X-Forwarded-For` value supplied by any caller.
+- This PR ignores forwarded headers by default and uses the socket peer IP. Forwarded headers are considered only when `FMSTAR_TRUST_PROXY_HEADERS=true`, and then the rightmost value is parsed as an IP address.
+- Do not enable this flag unless the hosting proxy is verified to append/overwrite the header in the expected way. The Render proxy behavior and trusted network boundary still require live verification.
+- In-memory rate limits remain process-local and are not sufficient for multi-instance deployments.
 
-Required remediation: trust forwarding headers only when the immediate peer is a configured trusted proxy; otherwise use the socket peer address. Add shared/distributed rate limiting for multi-instance deployments.
+Remaining remediation: verify Render's proxy behavior, configure trust only against verified proxy semantics, and move rate limits to a shared store if the service scales beyond one process/instance.
 
 ### High — internal exception details can be returned to callers
 Several request handlers serialize `str(exc)` or exception details into HTTP responses, including general 500 handlers and MCP error detail. This can disclose implementation, upstream, or configuration information.
@@ -68,8 +69,10 @@ Required remediation: inventory every route and apply one shared request-validat
 
 ## Remediation status in this PR
 
-- Task listing removed; task IDs upgraded to 256-bit random bearer capabilities; GET/POST task reads require a capability.
-- Regression tests added for task ID length and rejection of global task listing.
+- Task listing removed; all task creation paths use 256-bit random bearer capabilities; GET/POST task reads require a capability.
+- Forwarded-IP spoofing is disabled by default; optional proxy trust is explicit and parses an IP address.
+- JSON API responses receive the common security header baseline.
+- Regression tests cover task capability length, rejection of global task listing, proxy-header handling, and security response headers.
 - No UI files changed.
 - Per-user account ownership is NOT implemented; a leaked capability still permits access to that task.
 - Other release blockers in this report remain open.
