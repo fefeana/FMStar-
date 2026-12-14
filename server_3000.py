@@ -510,6 +510,10 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         parsed_post_path = urllib.parse.urlparse(self.path).path
         if parsed_post_path == "/api/v1/control/chat":
+            peer_ip = self.client_address[0] if self.client_address else "unknown"
+            if not check_rate_limit("control-auth:" + peer_ip, limit=20, window_seconds=60):
+                self._send_json(429, {"ok": False, "error": "محاولات دخول كثيرة؛ حاول بعد دقيقة."})
+                return
             configured_token = os.getenv("FMSTAR_CONTROL_TOKEN", "").strip()
             if not is_authorized(configured_token, self.headers.get("Authorization", "")):
                 self._send_json(503 if len(configured_token) < 32 else 401, {
@@ -1194,6 +1198,10 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 return
 
             if path_only == "/api/v1/control/status":
+                peer_ip = self.client_address[0] if self.client_address else "unknown"
+                if not check_rate_limit("control-auth:" + peer_ip, limit=20, window_seconds=60):
+                    self._send_json(429, {"ok": False, "error": "محاولات دخول كثيرة؛ حاول بعد دقيقة."})
+                    return
                 if not is_authorized(os.getenv("FMSTAR_CONTROL_TOKEN", ""), self.headers.get("Authorization", "")):
                     self._send_json(503 if len((os.getenv("FMSTAR_CONTROL_TOKEN") or "").strip()) < 32 else 401, {
                         "ok": False,
