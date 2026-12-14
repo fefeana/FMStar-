@@ -452,7 +452,7 @@
                         <label class="flex items-center gap-2"><input id="fmstarSfxEnabled" type="checkbox" checked> مؤثرات صوتية</label>
                         <label class="flex items-center gap-2"><input id="fmstarMixEnabled" type="checkbox" checked> مكساج ومزامنة</label>
                     </div>
-                    <p id="fmstarAudioProviderStatus" class="text-[10px] text-slate-300 mt-3" role="status" aria-live="polite">جارٍ فحص محركات الصوت…</p>
+                    
                     <p class="text-[10px] text-amber-200/80 mt-2">VibeVoice مخصص للكلام المنطوق وليس للغناء. لا تتوفر الموسيقى أو المؤثرات فعلياً إلا بعد ربط محركاتها.</p>
                 </section>
 
@@ -561,37 +561,25 @@
                 const providers = data.providers || {};
                 const speech = providers.speech || {};
                 const vibe = speech.vibevoice || {};
+                const eleven = speech.elevenlabs || {};
                 const music = providers.music || {};
                 const effects = providers.sound_effects || {};
+                const video = providers.video || {};
+                const configured = [vibe.configured, eleven.configured, music.configured, effects.configured, video.configured].filter(Boolean).length;
                 node.textContent = [
-                    'VibeVoice: ' + (vibe.configured ? 'خدمة مهيأة' : 'بانتظار ربط خدمة التشغيل'),
-                    'الموسيقى: ' + (music.configured ? 'محرك مهيأ' : 'غير مربوط بعد'),
-                    'المؤثرات: ' + (effects.configured ? 'محرك مهيأ' : 'غير مربوطة بعد')
-                ].join(' • ');
+                    'VibeVoice: ' + (vibe.configured ? 'مهيأ' : 'غير مربوط'),
+                    'ElevenLabs: ' + (eleven.configured ? 'مهيأ' : 'غير مربوط'),
+                    'الموسيقى: ' + (music.configured ? 'مهيأ' : 'غير مربوط'),
+                    'المؤثرات: ' + (effects.configured ? 'مهيأ' : 'غير مربوط'),
+                    'الفيديو: ' + (video.configured ? 'مهيأ' : 'غير مربوط')
+                ].join(' • ') + ' — ' + configured + '/5';
+                node.className = configured ? 'text-[10px] text-cyan-200 mb-3' : 'text-[10px] text-amber-200 mb-3';
             } catch (_) {
-                node.textContent = 'حالة محركات الصوت غير متاحة حالياً.';
+                node.textContent = 'حالة محركات الإنتاج غير متاحة حالياً.';
+                node.className = 'text-[10px] text-amber-200 mb-3';
             }
         }
         refreshAudioProviderStatus();
-
-        fetch(window.fmstarApiUrl('/api/v1/audio/status'), { credentials: 'same-origin' })
-            .then(response => response.ok ? response.json() : Promise.reject(new Error('status unavailable')))
-            .then(status => {
-                const providers = status.providers || {};
-                const speech = providers.speech || {};
-                const vibevoiceReady = !!speech.vibevoice?.configured;
-                const musicReady = !!providers.music?.configured;
-                const sfxReady = !!providers.sound_effects?.configured;
-                const connected = [vibevoiceReady, musicReady, sfxReady].filter(Boolean).length;
-                const statusNode = document.getElementById('fmstarAudioProviderStatus');
-                statusNode.textContent = connected
-                    ? 'محركات مهيأة: ' + connected + ' من 3 — VibeVoice ' + (vibevoiceReady ? 'مهيأ' : 'غير مهيأ')
-                    : 'وضع التجهيز: لم تُربط بعد محركات الكلام والموسيقى والمؤثرات.';
-                statusNode.className = connected ? 'text-[10px] text-cyan-200 mb-3' : 'text-[10px] text-amber-200 mb-3';
-            })
-            .catch(() => {
-                document.getElementById('fmstarAudioProviderStatus').textContent = 'تعذر فحص حالة محركات الصوت حالياً.';
-            });
 
         // Accordion Toggle
         toggleBtn.addEventListener('click', () => {
