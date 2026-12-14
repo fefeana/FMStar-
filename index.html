@@ -786,7 +786,7 @@
                 }
 
                 // A plan-only response is useful, but must never be represented as a finished video.
-                if (!data || data.ok !== true || (data.degraded && data.status !== 'plan_only')) {
+                if (!data || data.ok !== true || (data.degraded && !['plan_only', 'completed_with_local_motion'].includes(data.status))) {
                     throw new Error(data?.note || data?.error || 'لم يتوفر مزود إنتاج حي.');
                 }
 
@@ -820,7 +820,9 @@
                     videoNotice.style.marginTop = '14px';
                     videoNotice.textContent = data.status === 'plan_only'
                         ? 'تم إعداد خطة الإنتاج فقط. لم يُنشأ ملف فيديو نهائي لأن محرك الفيديو الخارجي غير مربوط بعد.'
-                        : (data.status === 'queued' ? 'تم إرسال المهمة إلى محرك الفيديو وهي قيد التنفيذ.' : (data.note || 'اكتمل إنتاج الفيديو.'));
+                        : (data.status === 'completed_with_local_motion'
+                            ? 'هذه معاينة حركة لصورة ثابتة عبر FFmpeg، وليست توليد فيديو بالذكاء الاصطناعي.'
+                            : (data.status === 'queued' ? 'تم إرسال المهمة إلى محرك الفيديو وهي قيد التنفيذ.' : (data.note || 'اكتمل إنتاج الفيديو.')));
                     resultBox.appendChild(videoNotice);
                 }
 
