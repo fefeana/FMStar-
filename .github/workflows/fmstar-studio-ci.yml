@@ -43,11 +43,11 @@ jobs:
           from pathlib import Path
           for name in ("agent_chat.html", "control-center.html"):
               html = Path(name).read_text(encoding="utf-8")
-              scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", html, flags=re.I | re.S)
+              scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", html, flags=re.I | re.S)
               if not scripts:
                   raise SystemExit(f"No inline JavaScript found in {name}")
               output = "/tmp/" + name.replace(".html", ".js")
-              Path(output).write_text("\\n".join(scripts), encoding="utf-8")
+              Path(output).write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/agent_chat.js
           node --check /tmp/control-center.js
