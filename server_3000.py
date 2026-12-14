@@ -293,7 +293,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                     output_dir=output_dir,
                     duration_seconds=5,
                 )
-                task_id = str(uuid.uuid4())[:8]
+                task_id = secrets.token_urlsafe(32)
                 task_entry = {
                     "id": task_id,
                     "status": "degraded",
@@ -378,14 +378,14 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
 
     if parsed_path == "/api/v1/tasks":
         task_id = str(body_data.get("task_id") or "").strip()
+        # Task IDs are high-entropy bearer capabilities. Never expose a global task listing.
+        if not task_id or len(task_id) < 40 or len(task_id) > 128:
+            return 400, {"ok": False, "error": "a valid task_id is required"}
         with _FMSTAR_TASKS_LOCK:
-            if task_id:
-                task = FMSTAR_TASKS.get(task_id)
-                if not task:
-                    return 404, {"ok": False, "error": "task not found"}
-                return 200, {"ok": True, "task": task}
-            recent = list(FMSTAR_TASKS.values())[-20:]
-        return 200, {"ok": True, "count": len(recent), "tasks": recent}
+            task = FMSTAR_TASKS.get(task_id)
+            if not task:
+                return 404, {"ok": False, "error": "task not found"}
+            return 200, {"ok": True, "task": task}
 
     return None
 # --- END FMSTAR API V1 GATEWAY ---
@@ -1299,25 +1299,15 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
             if path_only == '/api/v1/tasks':
                 task_id = query_params.get("task_id", [""])[0].strip()
+                if not task_id or len(task_id) < 40 or len(task_id) > 128:
+                    self._send_json(400, {"ok": False, "error": "a valid task_id is required"}, strict_security=True)
+                    return
                 with _FMSTAR_TASKS_LOCK:
-                    if task_id:
-                        task = FMSTAR_TASKS.get(task_id)
-                        if not task:
-                            self.send_response(404)
-                            self.send_header('Content-Type', 'application/json; charset=utf-8')
-                            self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                            self.end_headers()
-                            self.wfile.write(json.dumps({"ok": False, "error": "task not found"}).encode('utf-8'))
-                            return
-                        payload = {"ok": True, "task": task}
-                    else:
-                        recent = list(FMSTAR_TASKS.values())[-20:]
-                        payload = {"ok": True, "count": len(recent), "tasks": recent}
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                self.end_headers()
-                self.wfile.write(json.dumps(payload, ensure_ascii=False).encode('utf-8'))
+                    task = FMSTAR_TASKS.get(task_id)
+                if not task:
+                    self._send_json(404, {"ok": False, "error": "task not found"}, strict_security=True)
+                    return
+                self._send_json(200, {"ok": True, "task": task}, strict_security=True)
                 return
 
             if path_only.startswith('/internal/') or path_only == '/api/ai_service/status':
