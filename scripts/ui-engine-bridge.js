@@ -46,12 +46,19 @@
 
     const languageSelect = document.getElementById("fmstarSpeechLanguage");
     const language = languageSelect ? String(languageSelect.value || "") : "";
+    const engineSelect = document.getElementById("fmstarSpeechEngine");
+    const selectedEngine = engineSelect ? String(engineSelect.value || "auto") : "auto";
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.fmstarSpeechAction = "1";
     button.className = "mt-4 w-full rounded-xl border border-cyan-300/40 bg-cyan-300/10 px-4 py-3 text-sm font-bold text-cyan-100";
     button.textContent = "إنشاء تعليق صوتي من النص";
-    if (language.toLowerCase().startsWith("ar") || speech.arabic_supported === false) {
+    if (selectedEngine === "elevenlabs") {
+      button.disabled = true;
+      button.title = "مسار ElevenLabs غير موصول بهذا الزر بعد.";
+      button.textContent = "مسار ElevenLabs غير موصول بعد";
+      button.classList.add("opacity-60", "cursor-not-allowed");
+    } else if (language.toLowerCase().startsWith("ar") || speech.arabic_supported === false) {
       button.disabled = true;
       button.title = "محرك VibeVoice الحالي لا يعلن دعماً للعربية.";
       button.textContent = "التعليق الصوتي العربي غير مدعوم بهذا المحرك حالياً";
@@ -74,7 +81,6 @@
             body: JSON.stringify({
               text,
               language: language || "en",
-              voice: (document.getElementById("fmstarSpeechEngine") || {}).value || ""
             })
           });
           const data = await response.json().catch(() => ({}));
