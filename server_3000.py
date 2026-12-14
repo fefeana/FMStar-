@@ -1211,12 +1211,36 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 omni_remote_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip()
                 omni_remote_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
                 omni_local_url = (os.getenv("OMNIROOT_LOCAL_URL") or os.getenv("OMNIROUTE_LOCAL_URL") or "").strip()
+                try:
+                    from scripts.provider_auth import provider_status
+                    mcp_provider_status = provider_status()
+                except Exception:
+                    mcp_provider_status = {}
+                task_status_counts = {}
+                with _FMSTAR_TASKS_LOCK:
+                    control_tasks = list(FMSTAR_TASKS.values())
+                for task in control_tasks:
+                    task_status = str(task.get("status") or "unknown")[:32]
+                    task_status_counts[task_status] = task_status_counts.get(task_status, 0) + 1
                 self._send_json(200, {
                     "ok": True,
                     "service": "FMStar backend online",
                     "providers": {
                         "omniroute": bool((omni_remote_url and omni_remote_key) or omni_local_url),
-                        "gemini": bool((os.getenv("GEMINI_API_KEY") or "").strip())
+                        "gemini": bool((os.getenv("GEMINI_API_KEY") or "").strip()),
+                        "mcp": {
+                            name: {
+                                "configured": bool(details.get("configured")),
+                                "authentication": details.get("authentication", "unknown")
+                            }
+                            for name, details in mcp_provider_status.items()
+                        }
+                    },
+                    "tasks": {
+                        "available": True,
+                        "storage": "in_memory",
+                        "total": len(control_tasks),
+                        "by_status": task_status_counts
                     },
                     "telemetry": {
                         "available": False,
