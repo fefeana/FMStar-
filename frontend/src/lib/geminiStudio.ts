@@ -12,8 +12,9 @@ type FMStarWindow = typeof globalThis & {
 
 function getApiBaseUrl(): string {
   const configured = (globalThis as FMStarWindow).FMSTAR_API_BASE_URL || "";
-  const fallback = "https://fmstar-ai-studio.onrender.com";
-  return (configured || fallback).replace(/\\/+$/, "");
+  let base = configured || "https://fmstar-ai-studio.onrender.com";
+  while (base.endsWith("/")) base = base.slice(0, -1);
+  return base;
 }
 
 export async function generateStudioContent(promptText: string): Promise<string | null> {
@@ -34,15 +35,11 @@ export async function generateStudioContent(promptText: string): Promise<string 
       }),
     });
 
-    if (!response.ok) {
-      // Do not expose provider credentials or raw upstream diagnostics in the UI.
-      return null;
-    }
+    if (!response.ok) return null;
 
     const data = await response.json();
     return typeof data.preview === "string" ? data.preview : null;
   } catch {
-    // Network errors are intentionally handled without logging request secrets.
     return null;
   }
 }
