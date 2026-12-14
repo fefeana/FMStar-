@@ -36,4 +36,4 @@ MCP is optional on a standalone Space; configure `FMSTAR_MCP_GATEWAY_URL` and `F
 
 A running Space does not itself provide generative video or audio models. Actual media generation requires a configured provider or worker. The local FFmpeg fallback can create a simple motion MP4 from a still image; it is not generative image-to-video and does not synthesize audio.
 
-See `docs/ARCHITECTURE.md` for the deployment contract and `_archive_old_versions/` for preserved legacy variants.
+See `docs/ARCHITECTURE.md` for the deployment contract, `docs/AUDIO_VIDEO_STUDIO.md` for the Audio Studio and external video-worker contracts, and `_archive_old_versions/` for preserved legacy variants.
