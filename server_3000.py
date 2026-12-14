@@ -441,7 +441,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
-        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Permissions-Policy", "geolocation=()")
 
     def _get_client_ip(self) -> str:
         peer_ip = self.client_address[0] if self.client_address else "unknown"
