@@ -168,7 +168,7 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertEqual(resp.status, 400)
         self.assertFalse(data.get("ok"))
 
-    def test_v1_generate_and_tasks(self):
+    def test_v1_generate_and_tasks_require_high_entropy_capability(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         body = json.dumps({"prompt": "قصيدة قصيرة عن الفجر"})
         conn.request(
@@ -182,13 +182,31 @@ class FMStarStudioTests(unittest.TestCase):
         conn.close()
         self.assertEqual(resp.status, 200)
         self.assertTrue(data.get("ok"))
-        self.assertIn("task_id", data)
+        task_id = data.get("task_id", "")
+        self.assertGreaterEqual(len(task_id), 40)
+
+        # A missing task ID must never disclose the global task queue.
+        list_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        list_conn.request("POST", "/api/v1/tasks", body="{}", headers={"Content-Type": "application/json"})
+        list_resp = list_conn.getresponse()
+        list_data = json.loads(list_resp.read().decode("utf-8"))
+        list_conn.close()
+        self.assertEqual(list_resp.status, 400)
+        self.assertNotIn("tasks", list_data)
+
+        get_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        get_conn.request("GET", "/api/v1/tasks")
+        get_resp = get_conn.getresponse()
+        get_data = json.loads(get_resp.read().decode("utf-8"))
+        get_conn.close()
+        self.assertEqual(get_resp.status, 400)
+        self.assertNotIn("tasks", get_data)
 
         conn2 = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn2.request(
             "POST",
             "/api/v1/tasks",
-            body=json.dumps({"task_id": data["task_id"]}),
+            body=json.dumps({"task_id": task_id}),
             headers={"Content-Type": "application/json"},
         )
         resp2 = conn2.getresponse()
@@ -196,7 +214,7 @@ class FMStarStudioTests(unittest.TestCase):
         conn2.close()
         self.assertEqual(resp2.status, 200)
         self.assertTrue(task_data.get("ok"))
-        self.assertEqual(task_data["task"]["id"], data["task_id"])
+        self.assertEqual(task_data["task"]["id"], task_id)
 
     def test_v1_reference_image_renders_verified_mp4(self):
         import shutil
