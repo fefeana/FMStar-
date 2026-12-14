@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090d1b">
+<title>FMStar | Control Center</title>
+<style>
+:root{color-scheme:dark;--bg:#080b18;--panel:#121a30;--line:#283653;--text:#edf4ff;--muted:#9aabc7;--cyan:#67e8f9;--violet:#a78bfa;--green:#4ade80;--amber:#fbbf24;--red:#fb7185}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:18px;background:radial-gradient(ellipse at 12% 0%,#38205e88,transparent 40%),radial-gradient(ellipse at 90% 20%,#07598555,transparent 35%),var(--bg);font-family:system-ui,"Segoe UI",sans-serif;color:var(--text)}
+main{max-width:1100px;margin:auto;display:grid;gap:16px}.top,.panel,.metric{border:1px solid var(--line);background:linear-gradient(145deg,#17223ddd,#0d1428ee);border-radius:18px;box-shadow:0 16px 44px #0005}.top{padding:20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{margin:0;color:var(--cyan);font-size:clamp(1.35rem,4vw,2rem)}h2{font-size:1.05rem;margin:0 0 12px;color:var(--violet)}p{color:var(--muted);line-height:1.7;margin:6px 0}.panel{padding:18px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.metric{padding:15px;min-width:0}.metric b{display:block;margin-bottom:7px}.metric span{font-size:.88rem;color:var(--muted);overflow-wrap:anywhere}.status{padding:8px 12px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:.85rem}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}input,textarea{width:100%;border:1px solid var(--line);border-radius:12px;background:#080f20;color:var(--text);padding:12px;font:inherit}textarea{min-height:125px;resize:vertical;line-height:1.7}button{border:0;border-radius:12px;padding:11px 16px;background:linear-gradient(120deg,#7c3aed,#0891b2);color:white;font:inherit;font-weight:700;cursor:pointer}button.secondary{background:#ffffff0c;border:1px solid var(--line)}button:disabled{opacity:.5;cursor:wait}.output{white-space:pre-wrap;overflow-wrap:anywhere;background:#080d1a;border:1px solid var(--line);border-radius:12px;padding:13px;min-height:48px;line-height:1.75}.small{font-size:.82rem;color:var(--muted)}.good{color:var(--green)!important}.warn{color:var(--amber)!important}.bad{color:var(--red)!important}.hidden{display:none!important}.chatlog{display:grid;gap:10px;max-height:420px;overflow:auto}.bubble{padding:12px;border-radius:13px;background:#ffffff09;border:1px solid #ffffff14;white-space:pre-wrap;line-height:1.75;overflow-wrap:anywhere}.bubble.user{border-color:#7c3aed66}.bubble.ai{border-color:#0891b266}.field{display:grid;gap:7px;margin:10px 0}
+@media(max-width:720px){body{padding:10px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.panel{padding:14px}.top{padding:15px}}
+</style>
+</head>
+<body><main>
+<header class="top"><div><h1>✦ FMStar Control Center</h1><p>لوحة التحكم الخاصة · مراقبة وتشخيص ومساعدة ذكية</p></div><span class="status" id="connection">غير متصل</span></header>
+<section class="panel" id="authPanel"><h2>دخول آمن</h2><p>أدخل رمز التحكم الذي أُعدّ في إعدادات خادم Render. لا يُحفظ الرمز في المتصفح.</p><div class="row"><input id="token" type="password" autocomplete="off" placeholder="رمز الوصول الخاص" aria-label="رمز الوصول"><button id="connect">اتصال آمن</button></div><p class="small" id="authMessage">يلزم ضبط FMSTAR_CONTROL_TOKEN في بيئة الخادم أولاً.</p></section>
+<section id="dashboard" class="hidden">
+<div class="grid">
+<div class="metric"><b>خادم FMStar</b><span id="serviceState">—</span></div>
+<div class="metric"><b>OmniRoute</b><span id="omniState">—</span></div>
+<div class="metric"><b>Gemini مباشر</b><span id="geminiState">—</span></div>
+<div class="metric"><b>قياسات الأداء</b><span id="metricsState">—</span></div>
+</div>
+<section class="panel"><div class="row" style="justify-content:space-between"><h2>صحة النظام</h2><button class="secondary" id="refresh">تحديث الفحص</button></div><div class="output" id="health">بانتظار الفحص.</div><p class="small">لن تعرض اللوحة نجاح توليد أو أرقام سرعة غير مقاسة. سيظهر هنا فقط ما يؤكده الخادم.</p></section>
+<section class="panel"><h2>مساعد FMStar الذكي</h2><p>إذا علقت عملية أو ظهر خطأ، الصق رسالة الخطأ أو صف ما حدث. سيشخّص المساعد السبب ويقترح إصلاحًا آمنًا.</p><div class="chatlog" id="chatlog"><div class="bubble ai">مرحبًا! أستطيع مساعدتك في تشخيص مشاكل FMStar وشرح الإصلاحات. لا أغيّر ملفات المشروع تلقائيًا من هذه النافذة.</div></div><div class="field"><textarea id="message" maxlength="2500" placeholder="اكتب المشكلة أو الصق رسالة الخطأ..."></textarea></div><div class="row"><button id="send">إرسال إلى AI</button><button class="secondary" id="diagnose">تشخيص الاتصال الآن</button><button class="secondary" id="disconnect">إنهاء الجلسة</button></div><p class="small" id="chatStatus" aria-live="polite"></p></section>
+</section>
+</main>
+<script>
+(()=>{"use strict";
+const $=id=>document.getElementById(id);let token="";let busy=false;
+const base="https://fmstar-ai-studio.onrender.com";
+const headers=()=>({"Authorization":"Bearer "+token,"Content-Type":"application/json"});
+async function api(path,options={}){const r=await fetch(base+path,{...options,headers:{...headers(),...(options.headers||{})},cache:"no-store"});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||d.message||("HTTP "+r.status));return d}
+function state(id,value,ok){$(id).textContent=value;$(id).className=ok===true?"good":ok===false?"bad":"warn"}
+async function refresh(){ $("connection").textContent="جارٍ الفحص...";try{const d=await api("/api/v1/control/status");state("serviceState",d.service||"غير معروف",true);state("omniState",d.providers?.omniroute?"مهيأ":"غير مهيأ",!!d.providers?.omniroute);state("geminiState",d.providers?.gemini?"مهيأ":"غير مهيأ",!!d.providers?.gemini);state("metricsState",d.telemetry?.available?"متاحة":"غير مفعّلة بعد",!!d.telemetry?.available);$("health").textContent=JSON.stringify(d,null,2);$("connection").textContent="متصل وآمن";$("connection").className="status good"}catch(e){$("connection").textContent="تعذر الفحص";$("connection").className="status bad";$("health").textContent=e.message;throw e}}
+function bubble(role,text){const el=document.createElement("div");el.className="bubble "+role;el.textContent=text;$("chatlog").appendChild(el);$("chatlog").scrollTop=$("chatlog").scrollHeight}
+async function connect(){token=$("token").value.trim();if(token.length<32){$("authMessage").textContent="رمز الوصول غير صالح أو قصير.";return}try{await refresh();$("dashboard").classList.remove("hidden");$("authPanel").classList.add("hidden");$("token").value=""}catch(e){token="";$("authMessage").textContent="فشل الدخول: "+e.message}}
+async function send(prompt){if(busy)return;if(!prompt.trim())return;bubble("user",prompt);$("message").value="";busy=true;$("send").disabled=true;$("chatStatus").textContent="جارٍ الاتصال بالمساعد...";try{const d=await api("/api/v1/control/chat",{method:"POST",body:JSON.stringify({prompt})});bubble("ai",d.reply||"لم تصل إجابة.");$("chatStatus").textContent=d.degraded?"رد احتياطي محلي؛ لم يتأكد اتصال نموذج AI حي.":("تم الرد عبر "+(d.provider||"AI"));}catch(e){bubble("ai","تعذر الوصول للمساعد: "+e.message);$("chatStatus").textContent="فشل الطلب."}finally{busy=false;$("send").disabled=false}}
+$("connect").onclick=connect;$("refresh").onclick=()=>refresh().catch(()=>{});$("send").onclick=()=>send($("message").value);$("message").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("send").click()}});$("diagnose").onclick=()=>send("شخّص حالة الاتصال الحالية في FMStar، واذكر ما هو متاح وما هو غير مهيأ، ولا تفترض وجود محركات غير مؤكدة.");$("disconnect").onclick=()=>{token="";$("dashboard").classList.add("hidden");$("authPanel").classList.remove("hidden");$("connection").textContent="تم إنهاء الجلسة";$("health").textContent="انتهت الجلسة."};
+})();
+</script></body></html>
