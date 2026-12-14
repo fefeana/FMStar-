@@ -49,9 +49,13 @@ def generate_vibevoice_speech(text: str, voice: str = "", language: str = "", ou
     if len(clean_text) > 12000:
         raise ValueError("text exceeds the 12000 character limit")
 
-    base_url = _env("VIBEVOICE_BASE_URL").rstrip("/") + "/"
-    if not base_url.strip("/"):
+    configured_url = _env("VIBEVOICE_BASE_URL")
+    if not configured_url:
         raise RuntimeError("VibeVoice provider is not configured; set VIBEVOICE_BASE_URL.")
+    if not (configured_url.startswith("https://") or configured_url.startswith("http://localhost")
+            or configured_url.startswith("http://127.0.0.1")):
+        raise RuntimeError("VIBEVOICE_BASE_URL must use HTTPS (HTTP is allowed only for localhost).")
+    base_url = configured_url.rstrip("/") + "/"
     parsed_base = urlparse(base_url)
     if parsed_base.scheme != "https" and parsed_base.hostname not in ("localhost", "127.0.0.1", "::1"):
         raise RuntimeError("VibeVoice endpoint must use HTTPS outside local development.")
