@@ -18,6 +18,8 @@ import secrets
 import sys
 import gzip
 
+from control_center import clean_control_prompt, is_authorized
+
 try:
     _FILE_DIR = os.path.dirname(os.path.abspath(__file__))
     _PARENT_DIR = os.path.dirname(_FILE_DIR)
@@ -507,6 +509,55 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed_post_path = urllib.parse.urlparse(self.path).path
+        if parsed_post_path == "/api/v1/control/chat":
+            configured_token = os.getenv("FMSTAR_CONTROL_TOKEN", "").strip()
+            if not is_authorized(configured_token, self.headers.get("Authorization", "")):
+                self._send_json(503 if len(configured_token) < 32 else 401, {
+                    "ok": False,
+                    "error": "لوحة التحكم غير مهيأة أو رمز الوصول غير صحيح."
+                })
+                return
+            peer_ip = self.client_address[0] if self.client_address else "unknown"
+            if not check_rate_limit("control:" + peer_ip, limit=10, window_seconds=60):
+                self._send_json(429, {"ok": False, "error": "تم تجاوز حد رسائل المساعدة؛ حاول بعد دقيقة."})
+                return
+            content_length, len_err = self._safe_content_length(max_bytes=12000)
+            if len_err:
+                self._send_json(413, {"ok": False, "error": "حجم الطلب أكبر من المسموح."})
+                return
+            try:
+                raw = self.rfile.read(content_length) if content_length else b"{}"
+                body = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+                if not isinstance(body, dict):
+                    body = {}
+            except Exception:
+                self._send_json(400, {"ok": False, "error": "Invalid JSON body"})
+                return
+            prompt = clean_control_prompt(body.get("prompt"))
+            if not prompt:
+                self._send_json(400, {"ok": False, "error": "اكتب وصف المشكلة بحد أقصى 2500 حرف."})
+                return
+            try:
+                result = _omniroute_chat(
+                    prompt_text=prompt,
+                    system_text=("أنت مساعد دعم تقني خاص بلوحة FMStar. حلل المشكلة بوضوح، اطلب السجلات اللازمة عند النقص، "
+                                 "اقترح خطوات إصلاح آمنة وقابلة للمراجعة. لا تدّعِ أنك عدّلت الملفات أو نفذت إصلاحًا. "
+                                 "لا تطلب مفاتيح API أو كلمات مرور، ولا تكشف إعدادات الخادم السرية."),
+                    agent="auto",
+                    mode="control"
+                )
+                if not isinstance(result, dict):
+                    result = {"ok": False, "degraded": True, "provider": "unavailable", "preview": "لم تصل استجابة صالحة من مزود AI."}
+                self._send_json(200, {
+                    "ok": bool(result.get("ok", True)),
+                    "provider": result.get("provider", "unknown"),
+                    "model": result.get("model"),
+                    "degraded": bool(result.get("degraded", False)),
+                    "reply": result.get("preview") or result.get("text") or "لم تصل إجابة نصية من مزود AI."
+                })
+            except Exception:
+                self._send_json(502, {"ok": False, "error": "تعذر الاتصال بمساعد AI. تحقق من إعداد مزود الخادم."})
+            return
         if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run", "/api/v1/mcp/call"):
             try:
                 if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
@@ -1140,6 +1191,27 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             if path_only == '/favicon.ico':
                 self.send_response(204)
                 self.end_headers()
+                return
+
+            if path_only == "/api/v1/control/status":
+                if not is_authorized(os.getenv("FMSTAR_CONTROL_TOKEN", ""), self.headers.get("Authorization", "")):
+                    self._send_json(503 if len((os.getenv("FMSTAR_CONTROL_TOKEN") or "").strip()) < 32 else 401, {
+                        "ok": False,
+                        "error": "لوحة التحكم غير مهيأة أو رمز الوصول غير صحيح."
+                    })
+                    return
+                self._send_json(200, {
+                    "ok": True,
+                    "service": "FMStar backend online",
+                    "providers": {
+                        "omniroute": bool((os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()),
+                        "gemini": bool((os.getenv("GEMINI_API_KEY") or "").strip())
+                    },
+                    "telemetry": {
+                        "available": False,
+                        "note": "قياسات زمن التوليد ومعدلات النجاح لم تُربط بعد؛ لن تُعرض أرقام تقديرية."
+                    }
+                })
                 return
 
             if path_only in ['/docs', '/openapi.json'] or path_only.startswith('/docs'):
