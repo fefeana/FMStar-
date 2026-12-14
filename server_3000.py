@@ -282,7 +282,12 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
 
         reference_image = body_data.get("reference_image") or body_data.get("image")
         mode_key = (mode or "").strip().lower()
-        if mode_key in ("فيديو", "video", "film", "cinematic"):
+        local_image_fallback = (
+            bool(reference_image)
+            and os.getenv("FMSTAR_ENABLE_LOCAL_MEDIA_RENDER", "false").strip().lower() == "true"
+            and not (os.getenv("FMSTAR_VIDEO_API_URL") or "").strip()
+        )
+        if mode_key in ("فيديو", "video", "film", "cinematic") and not local_image_fallback:
             if reference_image and (
                 not isinstance(reference_image, str)
                 or len(reference_image) > 7 * 1024 * 1024
