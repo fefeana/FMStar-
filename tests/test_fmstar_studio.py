@@ -139,6 +139,32 @@ class FMStarStudioTests(unittest.TestCase):
                 "https://fefeana.github.io",
             )
 
+    def test_forwarded_ip_header_is_ignored_unless_proxy_trust_is_explicit(self):
+        import server_3000
+        from unittest.mock import patch
+
+        handler = server_3000.FMStarHandler.__new__(server_3000.FMStarHandler)
+        handler.headers = {"X-Forwarded-For": "198.51.100.99, 203.0.113.7"}
+        handler.client_address = ("127.0.0.1", 12345)
+        with patch.dict(os.environ, {"FMSTAR_TRUST_PROXY_HEADERS": "false"}):
+            self.assertEqual(handler._get_client_ip(), "127.0.0.1")
+        with patch.dict(os.environ, {"FMSTAR_TRUST_PROXY_HEADERS": "true"}):
+            self.assertEqual(handler._get_client_ip(), "203.0.113.7")
+        handler.headers = {"X-Forwarded-For": "not-an-ip"}
+        with patch.dict(os.environ, {"FMSTAR_TRUST_PROXY_HEADERS": "true"}):
+            self.assertEqual(handler._get_client_ip(), "127.0.0.1")
+
+    def test_api_json_responses_include_security_headers(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/api/v1/health")
+        resp = conn.getresponse()
+        resp.read()
+        self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(resp.getheader("X-Frame-Options"), "DENY")
+        self.assertEqual(resp.getheader("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertIsNotNone(resp.getheader("Permissions-Policy"))
+        conn.close()
+
     def test_main_generator_does_not_claim_generation_without_provider(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request(
@@ -215,6 +241,14 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertEqual(resp2.status, 200)
         self.assertTrue(task_data.get("ok"))
         self.assertEqual(task_data["task"]["id"], task_id)
+
+        get_valid_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        get_valid_conn.request("GET", "/api/v1/tasks?task_id=" + task_id)
+        get_valid_resp = get_valid_conn.getresponse()
+        get_valid_data = json.loads(get_valid_resp.read().decode("utf-8"))
+        get_valid_conn.close()
+        self.assertEqual(get_valid_resp.status, 200)
+        self.assertEqual(get_valid_data["task"]["id"], task_id)
 
     def test_v1_reference_image_renders_verified_mp4(self):
         import shutil
