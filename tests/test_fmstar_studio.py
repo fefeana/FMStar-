@@ -66,6 +66,20 @@ class FMStarStudioTests(unittest.TestCase):
             if cls.proc.stderr:
                 cls.proc.stderr.close()
 
+    def test_global_post_body_limit_rejects_oversized_request_before_reading(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request(
+            "POST",
+            "/api/v1/tasks",
+            body=b"",
+            headers={"Content-Length": str(8 * 1024 * 1024 + 1), "Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 413)
+        self.assertEqual(data.get("error"), "Payload too large")
+
     def test_health_endpoint(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("GET", "/api/v1/health", headers={"Origin": "https://fefeana.github.io"})
@@ -139,6 +153,32 @@ class FMStarStudioTests(unittest.TestCase):
                 "https://fefeana.github.io",
             )
 
+    def test_forwarded_ip_header_is_ignored_unless_proxy_trust_is_explicit(self):
+        import server_3000
+        from unittest.mock import patch
+
+        handler = server_3000.FMStarHandler.__new__(server_3000.FMStarHandler)
+        handler.headers = {"X-Forwarded-For": "198.51.100.99, 203.0.113.7"}
+        handler.client_address = ("127.0.0.1", 12345)
+        with patch.dict(os.environ, {"FMSTAR_TRUST_PROXY_HEADERS": "false"}):
+            self.assertEqual(handler._get_client_ip(), "127.0.0.1")
+        with patch.dict(os.environ, {"FMSTAR_TRUST_PROXY_HEADERS": "true"}):
+            self.assertEqual(handler._get_client_ip(), "203.0.113.7")
+        handler.headers = {"X-Forwarded-For": "not-an-ip"}
+        with patch.dict(os.environ, {"FMSTAR_TRUST_PROXY_HEADERS": "true"}):
+            self.assertEqual(handler._get_client_ip(), "127.0.0.1")
+
+    def test_api_json_responses_include_security_headers(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/api/v1/health")
+        resp = conn.getresponse()
+        resp.read()
+        self.assertEqual(resp.getheader("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(resp.getheader("X-Frame-Options"), "DENY")
+        self.assertEqual(resp.getheader("Referrer-Policy"), "strict-origin-when-cross-origin")
+        self.assertIsNotNone(resp.getheader("Permissions-Policy"))
+        conn.close()
+
     def test_main_generator_does_not_claim_generation_without_provider(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request(
@@ -168,7 +208,7 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertEqual(resp.status, 400)
         self.assertFalse(data.get("ok"))
 
-    def test_v1_generate_and_tasks(self):
+    def test_v1_generate_and_tasks_require_high_entropy_capability(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         body = json.dumps({"prompt": "قصيدة قصيرة عن الفجر"})
         conn.request(
@@ -182,13 +222,31 @@ class FMStarStudioTests(unittest.TestCase):
         conn.close()
         self.assertEqual(resp.status, 200)
         self.assertTrue(data.get("ok"))
-        self.assertIn("task_id", data)
+        task_id = data.get("task_id", "")
+        self.assertGreaterEqual(len(task_id), 40)
+
+        # A missing task ID must never disclose the global task queue.
+        list_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        list_conn.request("POST", "/api/v1/tasks", body="{}", headers={"Content-Type": "application/json"})
+        list_resp = list_conn.getresponse()
+        list_data = json.loads(list_resp.read().decode("utf-8"))
+        list_conn.close()
+        self.assertEqual(list_resp.status, 400)
+        self.assertNotIn("tasks", list_data)
+
+        get_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        get_conn.request("GET", "/api/v1/tasks")
+        get_resp = get_conn.getresponse()
+        get_data = json.loads(get_resp.read().decode("utf-8"))
+        get_conn.close()
+        self.assertEqual(get_resp.status, 400)
+        self.assertNotIn("tasks", get_data)
 
         conn2 = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn2.request(
             "POST",
             "/api/v1/tasks",
-            body=json.dumps({"task_id": data["task_id"]}),
+            body=json.dumps({"task_id": task_id}),
             headers={"Content-Type": "application/json"},
         )
         resp2 = conn2.getresponse()
@@ -196,7 +254,15 @@ class FMStarStudioTests(unittest.TestCase):
         conn2.close()
         self.assertEqual(resp2.status, 200)
         self.assertTrue(task_data.get("ok"))
-        self.assertEqual(task_data["task"]["id"], data["task_id"])
+        self.assertEqual(task_data["task"]["id"], task_id)
+
+        get_valid_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        get_valid_conn.request("GET", "/api/v1/tasks?task_id=" + task_id)
+        get_valid_resp = get_valid_conn.getresponse()
+        get_valid_data = json.loads(get_valid_resp.read().decode("utf-8"))
+        get_valid_conn.close()
+        self.assertEqual(get_valid_resp.status, 200)
+        self.assertEqual(get_valid_data["task"]["id"], task_id)
 
     def test_v1_reference_image_renders_verified_mp4(self):
         import shutil

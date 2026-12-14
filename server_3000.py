@@ -17,6 +17,7 @@ import re
 import secrets
 import sys
 import gzip
+import ipaddress
 
 try:
     _FILE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -83,7 +84,7 @@ def check_rate_limit(ip: str, limit: int = 10, window_seconds: int = 60) -> bool
 
 def generate_shareable_creation(track_title: str, audio_url: str) -> dict:
     """توليد معرف فريد وإنشاء روابط المشاركة للسوشيال ميديا"""
-    unique_id = str(uuid.uuid4())[:8]
+    unique_id = secrets.token_urlsafe(32)
     share_link = f"https://fmstar.app/s/{unique_id}"
     
     share_text = f"استمع إلى إبداعي الجديد '{track_title}' عبر صوت الأثير في FMStar! 🎧✨\n{share_link}"
@@ -293,7 +294,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                     output_dir=output_dir,
                     duration_seconds=5,
                 )
-                task_id = str(uuid.uuid4())[:8]
+                task_id = secrets.token_urlsafe(32)
                 task_entry = {
                     "id": task_id,
                     "status": "degraded",
@@ -327,7 +328,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                     "error": str(exc),
                 }
 
-        task_id = str(uuid.uuid4())[:8]
+        task_id = secrets.token_urlsafe(32)
         task_entry = {
             "id": task_id,
             "status": "running",
@@ -378,14 +379,14 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
 
     if parsed_path == "/api/v1/tasks":
         task_id = str(body_data.get("task_id") or "").strip()
+        # Task IDs are high-entropy bearer capabilities. Never expose a global task listing.
+        if not task_id or len(task_id) < 40 or len(task_id) > 128:
+            return 400, {"ok": False, "error": "a valid task_id is required"}
         with _FMSTAR_TASKS_LOCK:
-            if task_id:
-                task = FMSTAR_TASKS.get(task_id)
-                if not task:
-                    return 404, {"ok": False, "error": "task not found"}
-                return 200, {"ok": True, "task": task}
-            recent = list(FMSTAR_TASKS.values())[-20:]
-        return 200, {"ok": True, "count": len(recent), "tasks": recent}
+            task = FMSTAR_TASKS.get(task_id)
+            if not task:
+                return 404, {"ok": False, "error": "task not found"}
+            return 200, {"ok": True, "task": task}
 
     return None
 # --- END FMSTAR API V1 GATEWAY ---
@@ -439,12 +440,23 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Credentials", "true")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "geolocation=()")
 
     def _get_client_ip(self) -> str:
-        xff = self.headers.get("X-Forwarded-For", "")
-        if xff:
-            return xff.split(",")[0].strip()
-        return self.client_address[0] if self.client_address else "unknown"
+        peer_ip = self.client_address[0] if self.client_address else "unknown"
+        # Forwarded headers are client-controlled unless a trusted reverse proxy is
+        # explicitly configured to append the real client address to the right side.
+        if os.getenv("FMSTAR_TRUST_PROXY_HEADERS", "false").strip().lower() != "true":
+            return peer_ip
+        forwarded = self.headers.get("X-Forwarded-For", "")
+        if not forwarded:
+            return peer_ip
+        candidate = forwarded.split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            return peer_ip
 
     def _safe_content_length(self, max_bytes: int = 1048576):
         try:
@@ -462,10 +474,8 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             use_gzip = "gzip" in accept_enc and len(raw_bytes) >= 500
             out_bytes = gzip.compress(raw_bytes) if use_gzip else raw_bytes
             self.send_response(status_code)
-            if strict_security:
-                self._apply_strict_security_headers()
-            else:
-                self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
+            # Apply the same defensive headers to every JSON/API response.
+            self._apply_strict_security_headers()
             self.send_header("Content-Type", "application/json; charset=utf-8")
             if use_gzip:
                 self.send_header("Content-Encoding", "gzip")
@@ -507,6 +517,13 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed_post_path = urllib.parse.urlparse(self.path).path
+        # Global request-body ceiling protects legacy and v1 POST routes before
+        # any route-specific parser or downstream service can consume the body.
+        global_length, global_len_err = self._safe_content_length(max_bytes=8 * 1024 * 1024)
+        if global_len_err:
+            status = 413 if global_len_err == "Payload too large" else 400
+            self._send_json(status, {"ok": False, "error": global_len_err})
+            return
         if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run", "/api/v1/mcp/call"):
             try:
                 if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
@@ -545,7 +562,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                     self.wfile.write(_raw_bytes)
                     return
             except Exception as exc:
-                _err_bytes = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                _err_bytes = json.dumps({"ok": False, "error": "Internal server error"}, ensure_ascii=False).encode("utf-8")
                 self.send_response(500)
                 self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
                 self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1299,25 +1316,15 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
             if path_only == '/api/v1/tasks':
                 task_id = query_params.get("task_id", [""])[0].strip()
+                if not task_id or len(task_id) < 40 or len(task_id) > 128:
+                    self._send_json(400, {"ok": False, "error": "a valid task_id is required"}, strict_security=True)
+                    return
                 with _FMSTAR_TASKS_LOCK:
-                    if task_id:
-                        task = FMSTAR_TASKS.get(task_id)
-                        if not task:
-                            self.send_response(404)
-                            self.send_header('Content-Type', 'application/json; charset=utf-8')
-                            self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                            self.end_headers()
-                            self.wfile.write(json.dumps({"ok": False, "error": "task not found"}).encode('utf-8'))
-                            return
-                        payload = {"ok": True, "task": task}
-                    else:
-                        recent = list(FMSTAR_TASKS.values())[-20:]
-                        payload = {"ok": True, "count": len(recent), "tasks": recent}
-                self.send_response(200)
-                self.send_header('Content-Type', 'application/json; charset=utf-8')
-                self.send_header('Access-Control-Allow-Origin', resolve_cors_origin(self.headers.get('Origin')))
-                self.end_headers()
-                self.wfile.write(json.dumps(payload, ensure_ascii=False).encode('utf-8'))
+                    task = FMSTAR_TASKS.get(task_id)
+                if not task:
+                    self._send_json(404, {"ok": False, "error": "task not found"}, strict_security=True)
+                    return
+                self._send_json(200, {"ok": True, "task": task}, strict_security=True)
                 return
 
             if path_only.startswith('/internal/') or path_only == '/api/ai_service/status':
