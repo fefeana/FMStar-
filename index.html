@@ -392,9 +392,69 @@
                     <span id="charCount" class="text-xs font-mono text-gray-400 px-3 py-1 rounded-full border border-white/5 bg-white/5">0 / 4000</span>
                 </div>
 
+                <label for="promptInput" class="block text-sm font-bold text-cyan-100 mb-2">وصف الفكرة أو الفيديو بالتفصيل</label>
                 <textarea id="promptInput" rows="4" maxlength="4000" 
                     class="w-full bg-[#8B5CF6]/10 border border-[#8B5CF6]/30 rounded-2xl p-4 text-white placeholder-gray-500 outline-none resize-none focus:border-[#8B5CF6]/70 focus:bg-[#8B5CF6]/15 transition-all text-sm leading-relaxed"
                     placeholder="اكتب فكرتك هنا... أغنية، قصيدة، أو فيديو"></textarea>
+
+                <div class="mt-3 p-3 rounded-2xl border border-cyan-300/20 bg-cyan-300/5">
+                    <label for="fmstarReferenceImage" class="block text-sm font-bold text-cyan-100 mb-2">🖼️ صورة مرجعية للشخصية أو المشهد (اختياري)</label>
+                    <input id="fmstarReferenceImage" type="file" accept="image/png,image/jpeg,image/webp"
+                        class="block w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-violet-500/20 file:px-3 file:py-2 file:text-violet-100">
+                    <p class="text-[11px] text-slate-400 mt-2">PNG أو JPG أو WebP — حتى 5 ميجابايت. تُرسل إلى عامل الفيديو فقط عند تهيئته.</p>
+                    <img id="fmstarReferencePreview" alt="معاينة الصورة المرجعية" class="hidden mt-3 max-h-40 rounded-xl border border-white/10 object-contain">
+                </div>
+
+                <section id="fmstarAudioStudio" class="mt-4 p-4 rounded-2xl border border-violet-300/25 bg-violet-400/5">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <h3 class="text-sm font-extrabold text-white">🎧 FMStar Audio Studio</h3>
+                        <span class="text-[10px] text-cyan-200 border border-cyan-200/20 rounded-full px-2 py-1">استوديو الصوت الشامل</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mb-2">الأصوات والمحادثات، الألحان والموسيقى، المؤثرات والمكساج في مكان واحد.</p>
+                    <p id="fmstarAudioProviderStatus" class="text-[10px] text-amber-200 mb-3" role="status">يتم فحص اتصال محركات الصوت...</p>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="text-[11px] text-slate-300">محرك الكلام
+                            <select id="fmstarSpeechEngine" class="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-xs text-white">
+                                <option value="auto">اختيار تلقائي</option>
+                                <option value="vibevoice">Microsoft VibeVoice (كلام وحوار)</option>
+                                <option value="elevenlabs">ElevenLabs (إذا كان مهيأ)</option>
+                            </select>
+                        </label>
+                        <label class="text-[11px] text-slate-300">لغة الحوار
+                            <select id="fmstarSpeechLanguage" class="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-xs text-white">
+                                <option value="en">English</option>
+                                <option value="es">Español</option>
+                                <option value="fr">Français</option>
+                                <option value="de">Deutsch</option>
+                                <option value="it">Italiano</option>
+                                <option value="pt">Português</option>
+                                <option value="ja">日本語</option>
+                                <option value="ko">한국어</option>
+                                <option value="ar">العربية (يتطلب محركاً يدعم العربية)</option>
+                            </select>
+                        </label>
+                        <label class="text-[11px] text-slate-300 col-span-2">الموسيقى والألحان
+                            <select id="fmstarMusicStyle" class="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-xs text-white">
+                                <option value="auto">يختارها AI حسب المشهد</option>
+                                <option value="cinematic">سينمائية</option>
+                                <option value="orchestral">أوركسترالية</option>
+                                <option value="pop">Pop</option>
+                                <option value="rock">Rock</option>
+                                <option value="electronic">Electronic / Synthwave</option>
+                                <option value="acoustic">Acoustic</option>
+                                <option value="ambient">Ambient</option>
+                                <option value="none">بدون موسيقى</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="mt-3 flex flex-wrap gap-3 text-[11px] text-slate-300">
+                        <label class="flex items-center gap-2"><input id="fmstarDialogueEnabled" type="checkbox" checked> حوارات الشخصيات</label>
+                        <label class="flex items-center gap-2"><input id="fmstarSfxEnabled" type="checkbox" checked> مؤثرات صوتية</label>
+                        <label class="flex items-center gap-2"><input id="fmstarMixEnabled" type="checkbox" checked> مكساج ومزامنة</label>
+                    </div>
+                    
+                    <p class="text-[10px] text-amber-200/80 mt-2">VibeVoice مخصص للكلام المنطوق وليس للغناء. لا تتوفر الموسيقى أو المؤثرات فعلياً إلا بعد ربط محركاتها.</p>
+                </section>
 
                 <button id="toggleEffects" class="w-full mt-4 flex justify-between items-center p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 transition-colors">
                     <div class="w-6 h-6 rounded-full border border-white/10 flex items-center justify-center">
@@ -457,6 +517,69 @@
         const bottomPagination = document.getElementById('bottomPagination');
         const playIconSvg = document.getElementById('playIconSvg');
         const effectsSelectedCount = document.getElementById('effectsSelectedCount');
+        let referenceImageDataUrl = "";
+        const referenceImageInput = document.getElementById('fmstarReferenceImage');
+        const referenceImagePreview = document.getElementById('fmstarReferencePreview');
+        referenceImageInput.addEventListener('change', () => {
+            const file = referenceImageInput.files && referenceImageInput.files[0];
+            referenceImageDataUrl = "";
+            referenceImagePreview.classList.add('hidden');
+            if (!file) return;
+            if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+                referenceImageInput.value = "";
+                alert('اختر صورة PNG أو JPG أو WebP لا يتجاوز حجمها 5 ميجابايت.');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+                referenceImageDataUrl = String(reader.result || "");
+                referenceImagePreview.src = referenceImageDataUrl;
+                referenceImagePreview.classList.remove('hidden');
+            };
+            reader.onerror = () => alert('تعذر قراءة الصورة. حاول بصورة أخرى.');
+            reader.readAsDataURL(file);
+        });
+
+        function getAudioStudioPlan() {
+            return {
+                speech_engine: document.getElementById('fmstarSpeechEngine').value,
+                speech_language: document.getElementById('fmstarSpeechLanguage').value,
+                music_style: document.getElementById('fmstarMusicStyle').value,
+                dialogue_enabled: document.getElementById('fmstarDialogueEnabled').checked,
+                sound_effects_enabled: document.getElementById('fmstarSfxEnabled').checked,
+                mix_and_sync: document.getElementById('fmstarMixEnabled').checked
+            };
+        }
+
+        async function refreshAudioProviderStatus() {
+            const node = document.getElementById('fmstarAudioProviderStatus');
+            if (!node) return;
+            try {
+                const response = await fetch(window.fmstarApiUrl('/api/v1/audio/status'), { credentials: 'same-origin' });
+                const data = await response.json();
+                if (!response.ok || data.ok !== true) throw new Error('status unavailable');
+                const providers = data.providers || {};
+                const speech = providers.speech || {};
+                const vibe = speech.vibevoice || {};
+                const eleven = speech.elevenlabs || {};
+                const music = providers.music || {};
+                const effects = providers.sound_effects || {};
+                const video = providers.video || {};
+                const configured = [vibe.configured, eleven.configured, music.configured, effects.configured, video.configured].filter(Boolean).length;
+                node.textContent = [
+                    'VibeVoice: ' + (vibe.configured ? 'مهيأ' : 'غير مربوط'),
+                    'ElevenLabs: ' + (eleven.configured ? 'مهيأ' : 'غير مربوط'),
+                    'الموسيقى: ' + (music.configured ? 'مهيأ' : 'غير مربوط'),
+                    'المؤثرات: ' + (effects.configured ? 'مهيأ' : 'غير مربوط'),
+                    'الفيديو: ' + (video.configured ? 'مهيأ' : 'غير مربوط')
+                ].join(' • ') + ' — ' + configured + '/5';
+                node.className = configured ? 'text-[10px] text-cyan-200 mb-3' : 'text-[10px] text-amber-200 mb-3';
+            } catch (_) {
+                node.textContent = 'حالة محركات الإنتاج غير متاحة حالياً.';
+                node.className = 'text-[10px] text-amber-200 mb-3';
+            }
+        }
+        // Engine status is loaded once by scripts/ui-engine-bridge.js.
 
         // Accordion Toggle
         toggleBtn.addEventListener('click', () => {
@@ -634,7 +757,11 @@
                         mode: selectedTool,
                         dialect: selectedDialect,
                         prompt: promptText,
-                        agent: (document.getElementById('fmstar-agent-select')?.value || 'auto')
+                        agent: (document.getElementById('fmstar-agent-select')?.value || 'auto'),
+                        reference_image: selectedTool === 'فيديو' ? referenceImageDataUrl : "",
+                        audio: getAudioStudioPlan(),
+                        aspect_ratio: "9:16",
+                        resolution: "1080p"
                     })
                 });
 
@@ -646,28 +773,44 @@
                         : serverErr);
                 }
 
-                // A local/degraded echo is not a successful AI generation.
-                if (!data || data.ok !== true || data.degraded) {
-                    throw new Error(data?.note || data?.error || 'لم يتوفر مزود ذكاء اصطناعي حي. لم نعرض معاينة محلية على أنها إنتاج حقيقي.');
+                // A plan-only response is useful, but must never be represented as a finished video.
+                if (!data || data.ok !== true || (data.degraded && !['plan_only', 'completed_with_local_motion'].includes(data.status))) {
+                    throw new Error(data?.note || data?.error || 'لم يتوفر مزود إنتاج حي.');
                 }
 
                 const generatedResult = data.preview || data.result || data.lyrics || '';
-                if (!generatedResult.trim()) {
-                    throw new Error('وصل رد من المزود لكنه لا يحتوي على محتوى قابل للعرض.');
+                if (!generatedResult.trim() && !data.video_url) {
+                    throw new Error('وصل رد من المزود لكنه لا يحتوي على محتوى أو فيديو قابل للعرض.');
                 }
 
                 resultBox.classList.remove('hidden');
                 resultBox.classList.add('fmstar-result-active');
-                resultBox.innerHTML = '<div class="fmstar-result-heading">اكتمل التوليد ✨</div>';
+                const resultHeading = selectedTool === 'فيديو'
+                    ? (data.status === 'plan_only' ? 'اكتملت خطة الإنتاج — الفيديو ينتظر محركاً فعلياً' : (data.status === 'queued' ? 'بدأ إنتاج الفيديو 🎬' : 'اكتمل إنتاج الفيديو 🎬'))
+                    : 'اكتمل التوليد ✨';
+                resultBox.innerHTML = '<div class="fmstar-result-heading"></div>';
+                resultBox.querySelector('.fmstar-result-heading').textContent = resultHeading;
                 const outputNode = document.createElement('div');
                 outputNode.className = 'fmstar-output-text';
                 outputNode.textContent = generatedResult;
                 resultBox.appendChild(outputNode);
                 if (selectedTool === 'فيديو') {
+                    if (data.video_url) {
+                        const videoPlayer = document.createElement('video');
+                        videoPlayer.src = data.video_url.startsWith('/') ? window.fmstarApiUrl(data.video_url) : data.video_url;
+                        videoPlayer.controls = true;
+                        videoPlayer.playsInline = true;
+                        videoPlayer.className = 'w-full mt-4 rounded-xl border border-cyan-300/30';
+                        resultBox.appendChild(videoPlayer);
+                    }
                     const videoNotice = document.createElement('p');
                     videoNotice.className = 'fmstar-generation-subtitle';
                     videoNotice.style.marginTop = '14px';
-                    videoNotice.textContent = 'هذه معاينة للسيناريو وتجهيز المشاهد؛ ملف الفيديو النهائي يتطلب محرك فيديو متصلاً.';
+                    videoNotice.textContent = data.status === 'plan_only'
+                        ? 'تم إعداد خطة الإنتاج فقط. لم يُنشأ ملف فيديو نهائي لأن محرك الفيديو الخارجي غير مربوط بعد.'
+                        : (data.status === 'completed_with_local_motion'
+                            ? 'هذه معاينة حركة لصورة ثابتة عبر FFmpeg، وليست توليد فيديو بالذكاء الاصطناعي.'
+                            : (data.status === 'queued' ? 'تم إرسال المهمة إلى محرك الفيديو وهي قيد التنفيذ.' : (data.note || 'اكتمل إنتاج الفيديو.')));
                     resultBox.appendChild(videoNotice);
                 }
 
@@ -1175,5 +1318,6 @@
   window.fmstarParticles = { start, stop, isGenerating: () => generating };
 })();
 </script>
+<script src="scripts/ui-engine-bridge.js" defer></script>
 </body>
 </html>

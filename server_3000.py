@@ -251,6 +251,16 @@ def _omniroute_chat(
     }
 
 def handle_fmstar_v1_post(handler, parsed_path, body_data):
+    if parsed_path == "/api/v1/audio/vibevoice/speech":
+        try:
+            from scripts.audio_studio import generate_vibevoice_speech
+            result = generate_vibevoice_speech(body_data.get("text", ""), voice=body_data.get("voice", ""), language=body_data.get("language", ""))
+            return 200, result
+        except ValueError as exc:
+            return 400, {"ok": False, "status": "invalid_request", "error": str(exc)}
+        except Exception as exc:
+            return 503, {"ok": False, "status": "provider_unavailable", "error": str(exc)}
+
     if parsed_path in ("/api/v1/studio/generate", "/api/v1/bridge/run"):
         raw_prompt = body_data.get("prompt") or body_data.get("text") or body_data.get("topic") or ""
         prompt = sanitize_text_input(str(raw_prompt))[:4000]
@@ -271,6 +281,75 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                 system_prompt = "أنت مساعد إبداعي في استوديو FMStar. أنشئ مسودة أصلية مفيدة وفق نوع العمل المطلوب."
 
         reference_image = body_data.get("reference_image") or body_data.get("image")
+        mode_key = (mode or "").strip().lower()
+        local_image_fallback = (
+            bool(reference_image)
+            and os.getenv("FMSTAR_ENABLE_LOCAL_MEDIA_RENDER", "false").strip().lower() == "true"
+            and not (os.getenv("FMSTAR_VIDEO_API_URL") or "").strip()
+        )
+        if mode_key in ("فيديو", "video", "film", "cinematic") and not local_image_fallback:
+            if reference_image and (
+                not isinstance(reference_image, str)
+                or len(reference_image) > 7 * 1024 * 1024
+                or not reference_image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,"))
+            ):
+                return 400, {"ok": False, "status": "invalid_reference_image", "error": "الصورة المرجعية يجب أن تكون PNG أو JPEG أو WebP وبحجم لا يتجاوز 7 ميجابايت."}
+            raw_audio_plan = body_data.get("audio") if isinstance(body_data.get("audio"), dict) else {}
+            audio_plan = {
+                "speech_engine": str(raw_audio_plan.get("speech_engine") or "auto")[:32],
+                "speech_language": str(raw_audio_plan.get("speech_language") or "en")[:16],
+                "music_style": str(raw_audio_plan.get("music_style") or "auto")[:32],
+                "dialogue_enabled": raw_audio_plan.get("dialogue_enabled") is not False,
+                "sound_effects_enabled": raw_audio_plan.get("sound_effects_enabled") is not False,
+                "mix_and_sync": raw_audio_plan.get("mix_and_sync") is not False,
+            }
+            plan_result = _omniroute_chat(prompt, system_text=system_prompt, agent=agent, mode=mode)
+            if not isinstance(plan_result, dict) or not plan_result.get("ok") or plan_result.get("degraded"):
+                return 503, {
+                    "ok": False,
+                    "status": "planner_unavailable",
+                    "error": "تعذر إعداد خطة المشاهد من مزود الذكاء الاصطناعي. لم يتم إنشاء فيديو.",
+                    "note": plan_result.get("note", "") if isinstance(plan_result, dict) else "",
+                }
+            production_plan = str(plan_result.get("preview") or plan_result.get("result") or "").strip()[:20000]
+            if not production_plan:
+                return 502, {"ok": False, "status": "empty_production_plan", "error": "عاد محرك التخطيط دون خطة إنتاج قابلة للاستخدام."}
+            try:
+                from scripts.video_orchestrator import is_video_provider_configured, submit_video_job
+                if not is_video_provider_configured():
+                    return 200, {
+                        "ok": True,
+                        "degraded": True,
+                        "status": "plan_only",
+                        "provider": plan_result.get("provider"),
+                        "preview": production_plan,
+                        "note": "خطة الإنتاج جاهزة، لكن لا يوجد عامل فيديو متصل. لم يتم إنشاء ملف فيديو." + (" الصورة المرجعية لم تتم معالجتها." if reference_image else ""),
+                        "audio_status": "preferences_recorded_not_rendered",
+                    }
+                video_result = submit_video_job(
+                    prompt=prompt,
+                    production_plan=production_plan,
+                    reference_image=reference_image if isinstance(reference_image, str) else "",
+                    audio_plan=audio_plan,
+                    aspect_ratio=str(body_data.get("aspect_ratio") or "9:16"),
+                    resolution=str(body_data.get("resolution") or "1080p"),
+                )
+                return (200 if video_result.get("video_url") else 202), {
+                    "ok": True,
+                    "degraded": False,
+                    "status": video_result.get("status", "queued"),
+                    "task_id": video_result.get("task_id"),
+                    "provider": video_result.get("provider"),
+                    "video_url": video_result.get("video_url"),
+                    "preview": production_plan,
+                    "note": video_result.get("note", ""),
+                    "audio_status": "delegated_to_video_worker",
+                }
+            except ValueError as exc:
+                return 400, {"ok": False, "status": "invalid_request", "error": str(exc)}
+            except Exception as exc:
+                return 502, {"ok": False, "status": "video_worker_error", "error": str(exc)}
+
         if reference_image:
             if os.getenv("FMSTAR_ENABLE_LOCAL_MEDIA_RENDER", "false").strip().lower() != "true":
                 return 503, {
@@ -507,7 +586,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed_post_path = urllib.parse.urlparse(self.path).path
-        if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run", "/api/v1/mcp/call"):
+        if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run", "/api/v1/mcp/call", "/api/v1/audio/vibevoice/speech"):
             try:
                 if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
                     self._send_json(429, {"ok": False, "error": "Too Many Requests, please slow down."})
@@ -1140,6 +1219,14 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             if path_only == '/favicon.ico':
                 self.send_response(204)
                 self.end_headers()
+                return
+
+            if path_only == '/api/v1/audio/status':
+                try:
+                    from scripts.audio_studio import get_audio_provider_status
+                    self._send_json(200, get_audio_provider_status())
+                except Exception:
+                    self._send_json(200, {"ok": True, "section": "FMStar Audio Studio", "providers": {}, "status": "status_unavailable"})
                 return
 
             if path_only in ['/docs', '/openapi.json'] or path_only.startswith('/docs'):
