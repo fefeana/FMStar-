@@ -32,6 +32,12 @@ Recommended server variables:
 
 MCP is optional on a standalone Space; configure `FMSTAR_MCP_GATEWAY_URL` and `FMSTAR_MCP_GATEWAY_TOKEN` only if a separate gateway is deployed.
 
+## Private Control Center
+
+A standalone, mobile-friendly private dashboard is available at `/FMStar-/control-center.html` after the GitHub Pages workflow publishes it. Backend access is disabled until a strong `FMSTAR_CONTROL_TOKEN` (at least 32 characters) is configured in the Render service environment. Keep this value out of the repository and browser source.
+
+See [docs/CONTROL_CENTER.md](docs/CONTROL_CENTER.md) for the API contract, safe setup, rate limits, and current limitations. The support chat diagnoses and suggests fixes; it does not edit or deploy repository code. Real generation telemetry is not yet implemented and is reported as unavailable.
+
 ## Important limitations
 
 A running Space does not itself provide generative video or audio models. Actual media generation requires a configured provider or worker. The local FFmpeg fallback can create a simple motion MP4 from a still image; it is not generative image-to-video and does not synthesize audio.
