@@ -92,6 +92,10 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertEqual(resp.status, 200)
         self.assertTrue(data.get("ok"))
         self.assertFalse(data["telemetry"]["available"])
+        self.assertTrue(data["tasks"]["available"])
+        self.assertEqual(data["tasks"]["total"], 0)
+        self.assertIn("video_render", data["providers"]["mcp"])
+        self.assertIn("munsit", data["providers"]["mcp"])
         self.assertNotIn("test-only-control-token", raw)
 
     def test_private_control_chat_requires_token_and_returns_provider_metadata(self):
