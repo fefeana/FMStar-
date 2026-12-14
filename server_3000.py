@@ -254,7 +254,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
     if parsed_path == "/api/v1/audio/vibevoice/speech":
         try:
             from scripts.audio_studio import generate_vibevoice_speech
-            result = generate_vibevoice_speech(body_data.get("text", ""))
+            result = generate_vibevoice_speech(body_data.get("text", ""), voice=body_data.get("voice", ""), language=body_data.get("language", ""))
             return 200, result
         except ValueError as exc:
             return 400, {"ok": False, "status": "invalid_request", "error": str(exc)}
@@ -302,7 +302,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                         "status": "plan_only",
                         "provider": plan_result.get("provider"),
                         "preview": production_plan,
-                        "note": "خطة الإنتاج جاهزة، لكن لا يوجد عامل فيديو متصل. لم يتم إنشاء ملف فيديو.",
+                        "note": "خطة الإنتاج جاهزة، لكن لا يوجد عامل فيديو متصل. لم يتم إنشاء ملف فيديو." + (" الصورة المرجعية لم تتم معالجتها." if reference_image else ""),
                         "audio_status": "preferences_recorded_not_rendered",
                     }
                 video_result = submit_video_job(
