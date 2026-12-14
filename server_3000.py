@@ -17,6 +17,7 @@ import re
 import secrets
 import sys
 import gzip
+import ipaddress
 
 try:
     _FILE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -439,12 +440,23 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Credentials", "true")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 
     def _get_client_ip(self) -> str:
-        xff = self.headers.get("X-Forwarded-For", "")
-        if xff:
-            return xff.split(",")[0].strip()
-        return self.client_address[0] if self.client_address else "unknown"
+        peer_ip = self.client_address[0] if self.client_address else "unknown"
+        # Forwarded headers are client-controlled unless a trusted reverse proxy is
+        # explicitly configured to append the real client address to the right side.
+        if os.getenv("FMSTAR_TRUST_PROXY_HEADERS", "false").strip().lower() != "true":
+            return peer_ip
+        forwarded = self.headers.get("X-Forwarded-For", "")
+        if not forwarded:
+            return peer_ip
+        candidate = forwarded.split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            return peer_ip
 
     def _safe_content_length(self, max_bytes: int = 1048576):
         try:
@@ -462,10 +474,8 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             use_gzip = "gzip" in accept_enc and len(raw_bytes) >= 500
             out_bytes = gzip.compress(raw_bytes) if use_gzip else raw_bytes
             self.send_response(status_code)
-            if strict_security:
-                self._apply_strict_security_headers()
-            else:
-                self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
+            # Apply the same defensive headers to every JSON/API response.
+            self._apply_strict_security_headers()
             self.send_header("Content-Type", "application/json; charset=utf-8")
             if use_gzip:
                 self.send_header("Content-Encoding", "gzip")
@@ -545,7 +555,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                     self.wfile.write(_raw_bytes)
                     return
             except Exception as exc:
-                _err_bytes = json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False).encode("utf-8")
+                _err_bytes = json.dumps({"ok": False, "error": "Internal server error"}, ensure_ascii=False).encode("utf-8")
                 self.send_response(500)
                 self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
                 self.send_header("Content-Type", "application/json; charset=utf-8")
