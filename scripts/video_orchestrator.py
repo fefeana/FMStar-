@@ -24,7 +24,9 @@ def submit_video_job(*, prompt: str, production_plan: str = "",
     if not endpoint:
         raise RuntimeError("Video generation worker is not configured.")
     parsed_endpoint = urllib.parse.urlparse(endpoint)
-    if parsed_endpoint.scheme != "https" and parsed_endpoint.hostname not in ("localhost", "127.0.0.1", "::1"):
+    secure_remote = parsed_endpoint.scheme == "https"
+    local_dev = parsed_endpoint.scheme == "http" and parsed_endpoint.hostname in ("localhost", "127.0.0.1", "::1")
+    if not (secure_remote or local_dev):
         raise RuntimeError("Video worker endpoint must use HTTPS outside local development.")
     if len(reference_image) > 7 * 1024 * 1024:
         raise ValueError("Reference image payload exceeds 7 MiB.")
