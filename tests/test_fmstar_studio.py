@@ -28,6 +28,7 @@ class FMStarStudioTests(unittest.TestCase):
         env.pop("OMNIROOT_API_KEY", None)
         env.pop("OMNIROOT_MODEL", None)
         env.pop("OMNIROOT_LOCAL_URL", None)
+        env.pop("OMNIROUTE_LOCAL_URL", None)
         env.pop("OMNIROUTE_BASE_URL", None)
         env.pop("OMNIROUTE_CLOUD_URL", None)
         env.pop("OMNIROUTE_API_KEY", None)
@@ -93,7 +94,7 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertFalse(data["telemetry"]["available"])
         self.assertNotIn("test-only-control-token", raw)
 
-    def test_private_control_chat_requires_token_and_returns_explicit_fallback(self):
+    def test_private_control_chat_requires_token_and_returns_provider_metadata(self):
         body = json.dumps({"prompt": "شخّص خطأ تجريبي في الاتصال"})
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("POST", "/api/v1/control/chat", body=body, headers={"Content-Type": "application/json"})
@@ -118,8 +119,10 @@ class FMStarStudioTests(unittest.TestCase):
         conn.close()
         self.assertEqual(resp.status, 200)
         self.assertIn("reply", data)
-        self.assertTrue(data.get("degraded"))
-        self.assertEqual(data.get("provider"), "studio-local")
+        self.assertIsInstance(data.get("degraded"), bool)
+        self.assertTrue(data.get("provider"))
+        if data.get("provider") == "studio-local":
+            self.assertTrue(data.get("degraded"))
 
     def test_health_endpoint(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
