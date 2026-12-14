@@ -283,7 +283,21 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
         reference_image = body_data.get("reference_image") or body_data.get("image")
         mode_key = (mode or "").strip().lower()
         if mode_key in ("فيديو", "video", "film", "cinematic"):
-            audio_plan = body_data.get("audio") if isinstance(body_data.get("audio"), dict) else {}
+            if reference_image and (
+                not isinstance(reference_image, str)
+                or len(reference_image) > 7 * 1024 * 1024
+                or not reference_image.startswith(("data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,"))
+            ):
+                return 400, {"ok": False, "status": "invalid_reference_image", "error": "الصورة المرجعية يجب أن تكون PNG أو JPEG أو WebP وبحجم لا يتجاوز 7 ميجابايت."}
+            raw_audio_plan = body_data.get("audio") if isinstance(body_data.get("audio"), dict) else {}
+            audio_plan = {
+                "speech_engine": str(raw_audio_plan.get("speech_engine") or "auto")[:32],
+                "speech_language": str(raw_audio_plan.get("speech_language") or "en")[:16],
+                "music_style": str(raw_audio_plan.get("music_style") or "auto")[:32],
+                "dialogue_enabled": bool(raw_audio_plan.get("dialogue_enabled", True)),
+                "sound_effects_enabled": bool(raw_audio_plan.get("sound_effects_enabled", True)),
+                "mix_and_sync": bool(raw_audio_plan.get("mix_and_sync", True)),
+            }
             plan_result = _omniroute_chat(prompt, system_text=system_prompt, agent=agent, mode=mode)
             if not isinstance(plan_result, dict) or not plan_result.get("ok") or plan_result.get("degraded"):
                 return 503, {
@@ -292,7 +306,9 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                     "error": "تعذر إعداد خطة المشاهد من مزود الذكاء الاصطناعي. لم يتم إنشاء فيديو.",
                     "note": plan_result.get("note", "") if isinstance(plan_result, dict) else "",
                 }
-            production_plan = str(plan_result.get("preview") or plan_result.get("result") or "")
+            production_plan = str(plan_result.get("preview") or plan_result.get("result") or "").strip()[:20000]
+            if not production_plan:
+                return 502, {"ok": False, "status": "empty_production_plan", "error": "عاد محرك التخطيط دون خطة إنتاج قابلة للاستخدام."}
             try:
                 from scripts.video_orchestrator import is_video_provider_configured, submit_video_job
                 if not is_video_provider_configured():
