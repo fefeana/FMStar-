@@ -21,7 +21,7 @@ MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_FILES = 200
 TEXT_SUFFIXES = {".md", ".txt", ".yaml", ".yml", ".json", ".toml", ".py", ".js", ".ts", ".sh", ".ps1", ".html", ".css"}
 ALLOWED_LICENSES = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0"}
-LICENSE_FILES = {"LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"}
+LICENSE_FILES = {"LICENSE", "LICENSE.MD", "LICENSE.TXT", "COPYING"}
 
 # High-signal indicators only. Findings trigger quarantine/review; they are
 # not proof that a package is malicious and must be interpreted in context.
@@ -63,7 +63,7 @@ def _license_id(text: str) -> str | None:
         candidate = spdx.group(1).strip()
         return candidate if candidate in ALLOWED_LICENSES else "UNAPPROVED:" + candidate
     checks = [
-        ("MIT", ("permission is hereby granted, free of charge", "the mit license")),
+        ("MIT", ("permission is hereby granted, free of charge",)),
         ("Apache-2.0", ("apache license", "version 2.0, january 2004")),
         ("BSD-3-Clause", ("redistribution and use in source and binary forms", "neither the name")),
         ("BSD-2-Clause", ("redistribution and use in source and binary forms",)),
