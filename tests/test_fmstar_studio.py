@@ -66,6 +66,20 @@ class FMStarStudioTests(unittest.TestCase):
             if cls.proc.stderr:
                 cls.proc.stderr.close()
 
+    def test_global_post_body_limit_rejects_oversized_request_before_reading(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request(
+            "POST",
+            "/api/v1/tasks",
+            body=b"",
+            headers={"Content-Length": str(8 * 1024 * 1024 + 1), "Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 413)
+        self.assertEqual(data.get("error"), "Payload too large")
+
     def test_health_endpoint(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("GET", "/api/v1/health", headers={"Origin": "https://fefeana.github.io"})
