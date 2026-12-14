@@ -84,7 +84,7 @@ def check_rate_limit(ip: str, limit: int = 10, window_seconds: int = 60) -> bool
 
 def generate_shareable_creation(track_title: str, audio_url: str) -> dict:
     """توليد معرف فريد وإنشاء روابط المشاركة للسوشيال ميديا"""
-    unique_id = str(uuid.uuid4())[:8]
+    unique_id = secrets.token_urlsafe(32)
     share_link = f"https://fmstar.app/s/{unique_id}"
     
     share_text = f"استمع إلى إبداعي الجديد '{track_title}' عبر صوت الأثير في FMStar! 🎧✨\n{share_link}"
@@ -328,7 +328,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                     "error": str(exc),
                 }
 
-        task_id = str(uuid.uuid4())[:8]
+        task_id = secrets.token_urlsafe(32)
         task_entry = {
             "id": task_id,
             "status": "running",
