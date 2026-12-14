@@ -7,14 +7,12 @@ This is a source-level review, not a penetration test. Findings below are confir
 
 ## Release-blocking findings
 
-### Critical — task data is globally readable (IDOR / cross-user disclosure)
-- `GET /api/v1/tasks` returns the most recent tasks when no task ID is supplied.
-- `GET /api/v1/tasks?task_id=...` returns a task based only on a short 8-character UUID prefix.
-- `POST /api/v1/tasks` has the same behavior.
-- The task records contain prompts and provider results; no owner or authorization check is visible.
-- The in-memory task store is process-wide, not user-scoped.
+### Critical — task data was globally listable and used short identifiers (mitigated in this PR; account ownership remains unresolved)
+- The reviewed base commit exposed recent tasks without an ID and used 8-character task IDs.
+- This PR removes global task listing from both GET and POST task routes, requires a task ID, and changes task IDs to 32-byte cryptographically random URL-safe bearer capabilities.
+- Possession of the task ID still grants read access. FMStar does not yet have a verified user-account/session identity and owner binding in this code path; therefore this is a significant mitigation, not full per-user authorization.
 
-Required remediation: remove public task listing; bind tasks to authenticated principals or use high-entropy, one-time capability secrets stored hashed server-side; verify authorization on every read. Do not expose prompts/results through predictable identifiers.
+Remaining required remediation: introduce a real authenticated principal and bind each task to that principal before describing task privacy as account-isolated. Never put task IDs in public URLs, analytics, or logs.
 
 ### Critical — privileged API routes have no visible caller authentication
 The reviewed dispatch accepts unauthenticated requests for:
@@ -68,6 +66,14 @@ Required remediation: inventory every route and apply one shared request-validat
 6. Add dependency/security scanning and secret scanning to CI; rotate any credential found in Git history or public artifacts.
 7. Run CI, endpoint regression tests, and a live deployment smoke test before merging or enabling payments.
 
+## Remediation status in this PR
+
+- Task listing removed; task IDs upgraded to 256-bit random bearer capabilities; GET/POST task reads require a capability.
+- Regression tests added for task ID length and rejection of global task listing.
+- No UI files changed.
+- Per-user account ownership is NOT implemented; a leaked capability still permits access to that task.
+- Other release blockers in this report remain open.
+
 ## Release status
 
-NOT READY for public production until the release-blocking findings are fixed and verified. This document records findings only; it does not claim the vulnerabilities have been remediated.
+NOT READY for public production. This PR contains a partial task-disclosure mitigation only; it does not claim that all vulnerabilities have been remediated.
