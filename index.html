@@ -409,7 +409,8 @@
                         <h3 class="text-sm font-extrabold text-white">🎧 FMStar Audio Studio</h3>
                         <span class="text-[10px] text-cyan-200 border border-cyan-200/20 rounded-full px-2 py-1">استوديو الصوت الشامل</span>
                     </div>
-                    <p class="text-[11px] text-slate-400 mb-3">الأصوات والمحادثات، الألحان والموسيقى، المؤثرات والمكساج في مكان واحد.</p>
+                    <p class="text-[11px] text-slate-400 mb-2">الأصوات والمحادثات، الألحان والموسيقى، المؤثرات والمكساج في مكان واحد.</p>
+                    <p id="fmstarAudioProviderStatus" class="text-[10px] text-amber-200 mb-3" role="status">يتم فحص اتصال محركات الصوت...</p>
                     <div class="grid grid-cols-2 gap-2">
                         <label class="text-[11px] text-slate-300">محرك الكلام
                             <select id="fmstarSpeechEngine" class="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-xs text-white">
@@ -547,6 +548,25 @@
                 mix_and_sync: document.getElementById('fmstarMixEnabled').checked
             };
         }
+
+        fetch(window.fmstarApiUrl('/api/v1/audio/status'), { credentials: 'same-origin' })
+            .then(response => response.ok ? response.json() : Promise.reject(new Error('status unavailable')))
+            .then(status => {
+                const providers = status.providers || {};
+                const speech = providers.speech || {};
+                const vibevoiceReady = !!speech.vibevoice?.configured;
+                const musicReady = !!providers.music?.configured;
+                const sfxReady = !!providers.sound_effects?.configured;
+                const connected = [vibevoiceReady, musicReady, sfxReady].filter(Boolean).length;
+                const statusNode = document.getElementById('fmstarAudioProviderStatus');
+                statusNode.textContent = connected
+                    ? 'محركات متصلة: ' + connected + ' من 3 — VibeVoice ' + (vibevoiceReady ? 'متصل' : 'غير متصل')
+                    : 'وضع التجهيز: لم تُربط بعد محركات الكلام والموسيقى والمؤثرات.';
+                statusNode.className = connected ? 'text-[10px] text-cyan-200 mb-3' : 'text-[10px] text-amber-200 mb-3';
+            })
+            .catch(() => {
+                document.getElementById('fmstarAudioProviderStatus').textContent = 'تعذر فحص حالة محركات الصوت حالياً.';
+            });
 
         // Accordion Toggle
         toggleBtn.addEventListener('click', () => {
