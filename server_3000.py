@@ -294,9 +294,9 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                 "speech_engine": str(raw_audio_plan.get("speech_engine") or "auto")[:32],
                 "speech_language": str(raw_audio_plan.get("speech_language") or "en")[:16],
                 "music_style": str(raw_audio_plan.get("music_style") or "auto")[:32],
-                "dialogue_enabled": bool(raw_audio_plan.get("dialogue_enabled", True)),
-                "sound_effects_enabled": bool(raw_audio_plan.get("sound_effects_enabled", True)),
-                "mix_and_sync": bool(raw_audio_plan.get("mix_and_sync", True)),
+                "dialogue_enabled": raw_audio_plan.get("dialogue_enabled") is not False,
+                "sound_effects_enabled": raw_audio_plan.get("sound_effects_enabled") is not False,
+                "mix_and_sync": raw_audio_plan.get("mix_and_sync") is not False,
             }
             plan_result = _omniroute_chat(prompt, system_text=system_prompt, agent=agent, mode=mode)
             if not isinstance(plan_result, dict) or not plan_result.get("ok") or plan_result.get("degraded"):
