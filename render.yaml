@@ -32,6 +32,8 @@ services:
         value: "https://fefeana.github.io,https://fmstar-ai-studio.onrender.com"
       - key: FMSTAR_MCP_GATEWAY_URL
         value: "https://fmstar-mcp-gateway.onrender.com/mcp"
+      - key: FMSTAR_CONTROL_TOKEN
+        sync: false
       - fromGroup: fmstar-mcp-shared
 
   # Adopt the existing MCP gateway rather than creating a duplicate.
