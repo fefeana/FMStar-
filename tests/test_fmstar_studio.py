@@ -96,6 +96,7 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertTrue(data["tasks"]["available"])
         self.assertEqual(data["tasks"]["total"], 0)
         self.assertIn("video_render", data["providers"]["mcp"])
+        self.assertIn("gateway", data["providers"]["mcp"])
         self.assertIn("munsit", data["providers"]["mcp"])
         self.assertNotIn("test-only-control-token", raw)
 
