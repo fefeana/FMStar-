@@ -23,11 +23,11 @@
       const music = p.music || {};
       const sfx = p.sound_effects || {};
       const labels = [
-        "التخطيط: عبر بوابة الذكاء الاصطناعي",
-        "الفيديو: " + (video.configured ? "عنوان العامل مضبوط — يحتاج اختبار تشغيل" : "غير مربوط"),
-        "الكلام VibeVoice: " + (vibe.configured ? "عنوان المحرك مضبوط — يحتاج اختبار" : "غير مربوط"),
-        "الموسيقى: " + (music.configured ? "عنوان المزود مضبوط — مسار التوليد غير مثبت" : "غير مربوط"),
-        "المؤثرات: " + (sfx.configured ? "عنوان المزود مضبوط — مسار التوليد غير مثبت" : "غير مربوط")
+        "VibeVoice: " + (vibe.configured ? "مهيأ" : "غير مربوط"),
+        "ElevenLabs: " + ((speech.elevenlabs || {}).configured ? "مهيأ" : "غير مربوط"),
+        "الموسيقى: " + (music.configured ? "مهيأ (المسار يحتاج اختباراً)" : "غير مربوط"),
+        "المؤثرات: " + (sfx.configured ? "مهيأ (المسار يحتاج اختباراً)" : "غير مربوط"),
+        "الفيديو: " + (video.configured ? "مهيأ (العامل يحتاج اختباراً)" : "غير مربوط")
       ];
       setStatus(labels.join(" • "), Boolean(vibe.configured || video.configured));
       window.fmstarEngineConfig = { speech: vibe, video, music, sound_effects: sfx };
