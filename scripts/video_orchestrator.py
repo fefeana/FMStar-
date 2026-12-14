@@ -28,9 +28,18 @@ def submit_video_job(*, prompt: str, production_plan: str = "",
         raise RuntimeError("Video worker endpoint must use HTTPS outside local development.")
     if len(reference_image) > 7 * 1024 * 1024:
         raise ValueError("Reference image payload exceeds 7 MiB.")
-    if reference_image and not reference_image.startswith(("data:image/png;base64,",
-            "data:image/jpeg;base64,", "data:image/webp;base64,")):
-        raise ValueError("Reference image must be a PNG, JPEG, or WebP data URL.")
+    if reference_image:
+        import base64
+        if not reference_image.startswith(("data:image/png;base64,",
+                "data:image/jpeg;base64,", "data:image/webp;base64,")):
+            raise ValueError("Reference image must be a PNG, JPEG, or WebP data URL.")
+        try:
+            encoded = reference_image.split(",", 1)[1]
+            decoded = base64.b64decode(encoded, validate=True)
+        except Exception as exc:
+            raise ValueError("Reference image data is not valid base64.") from exc
+        if not decoded or len(decoded) > 5 * 1024 * 1024:
+            raise ValueError("Reference image must be non-empty and no larger than 5 MiB.")
 
     payload = {
         "prompt": prompt,
@@ -62,7 +71,8 @@ def submit_video_job(*, prompt: str, production_plan: str = "",
     status = str(result.get("status") or "queued").lower()
     video_url = str(result.get("video_url") or "").strip()
     task_id = str(result.get("task_id") or result.get("id") or "").strip()
-    if video_url and not (video_url.startswith("https://") or video_url.startswith("/")):
+    if video_url and not (video_url.startswith("https://") or
+            (video_url.startswith("/") and not video_url.startswith("//") and "\\" not in video_url)):
         raise RuntimeError("Video worker returned an unsafe video URL.")
     if status in {"failed", "error", "cancelled", "canceled"}:
         raise RuntimeError(str(result.get("error") or "Video worker reported a failed job."))
