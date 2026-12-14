@@ -21,7 +21,7 @@ Both endpoints require `Authorization: Bearer <FMSTAR_CONTROL_TOKEN>`. CORS rema
 ## AI and truthful status
 The support endpoint uses the existing FMStar AI bridge and configured providers. If no live provider is available, the bridge may return its local degraded preview. The UI must label that response as degraded rather than claiming a live model answered.
 
-Generation telemetry is deliberately reported as unavailable until real event instrumentation and persistent metrics are implemented. Provider environment variables indicate configuration only; they do not prove that a provider is reachable or can generate media.
+The page also shows the current in-memory task count/status summary and non-sensitive MCP provider configuration. Task summaries disappear on backend restart and are not a persistent audit history. Generation performance telemetry (latency, success rate, output validation) is deliberately reported as unavailable until real event instrumentation and persistent metrics are implemented. Provider environment variables indicate configuration only; they do not prove that a provider is reachable or can generate media.
 
 ## Safety limits
 - The support assistant can diagnose and suggest steps; it cannot edit repository files, change Render settings, or deploy code.
