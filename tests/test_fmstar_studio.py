@@ -21,10 +21,14 @@ class FMStarStudioTests(unittest.TestCase):
         env = os.environ.copy()
         env["PORT"] = str(cls.port)
         env["FMSTAR_ENABLE_LOCAL_MEDIA_RENDER"] = "true"
+        env["FMSTAR_CONTROL_TOKEN"] = "test-only-control-token-0123456789abcdef"
+        env.pop("OPENAI_API_KEY", None)
+        env.pop("ANTHROPIC_API_KEY", None)
         env.pop("OMNIROOT_BASE_URL", None)
         env.pop("OMNIROOT_API_KEY", None)
         env.pop("OMNIROOT_MODEL", None)
         env.pop("OMNIROOT_LOCAL_URL", None)
+        env.pop("OMNIROUTE_LOCAL_URL", None)
         env.pop("OMNIROUTE_BASE_URL", None)
         env.pop("OMNIROUTE_CLOUD_URL", None)
         env.pop("OMNIROUTE_API_KEY", None)
@@ -65,6 +69,69 @@ class FMStarStudioTests(unittest.TestCase):
                 cls.proc.stdout.close()
             if cls.proc.stderr:
                 cls.proc.stderr.close()
+
+    def test_private_control_status_requires_token_and_reports_no_fake_metrics(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("GET", "/api/v1/control/status")
+        resp = conn.getresponse()
+        denied = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 401)
+        self.assertFalse(denied.get("ok"))
+
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request(
+            "GET",
+            "/api/v1/control/status",
+            headers={"Authorization": "Bearer test-only-control-token-0123456789abcdef"},
+        )
+        resp = conn.getresponse()
+        raw = resp.read().decode("utf-8")
+        data = json.loads(raw)
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.getheader("Cache-Control"), "no-store, private, max-age=0")
+        self.assertTrue(data.get("ok"))
+        self.assertFalse(data["telemetry"]["available"])
+        self.assertTrue(data["tasks"]["available"])
+        self.assertIsInstance(data["tasks"]["total"], int)
+        self.assertGreaterEqual(data["tasks"]["total"], 0)
+        self.assertIsInstance(data["tasks"]["by_status"], dict)
+        self.assertIn("video_render", data["providers"]["mcp"])
+        self.assertIn("gateway", data["providers"]["mcp"])
+        self.assertIn("munsit", data["providers"]["mcp"])
+        self.assertNotIn("test-only-control-token", raw)
+
+    def test_private_control_chat_requires_token_and_returns_provider_metadata(self):
+        body = json.dumps({"prompt": "شخّص خطأ تجريبي في الاتصال"})
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn.request("POST", "/api/v1/control/chat", body=body, headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        denied = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 401)
+        self.assertFalse(denied.get("ok"))
+
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=35)
+        conn.request(
+            "POST",
+            "/api/v1/control/chat",
+            body=body,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer test-only-control-token-0123456789abcdef",
+            },
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.getheader("Cache-Control"), "no-store, private, max-age=0")
+        self.assertIn("reply", data)
+        self.assertIsInstance(data.get("degraded"), bool)
+        self.assertTrue(data.get("provider"))
+        if data.get("provider") == "studio-local":
+            self.assertTrue(data.get("degraded"))
 
     def test_health_endpoint(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
