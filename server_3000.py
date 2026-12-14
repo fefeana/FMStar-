@@ -1232,11 +1232,17 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                         "omniroute": bool((omni_remote_url and omni_remote_key) or omni_local_url),
                         "gemini": bool((os.getenv("GEMINI_API_KEY") or "").strip()),
                         "mcp": {
-                            name: {
-                                "configured": bool(details.get("configured")),
-                                "authentication": details.get("authentication", "unknown")
+                            "gateway": {
+                                "configured": bool(resolve_mcp_gateway_url()),
+                                "authentication": "configured" if (os.getenv("FMSTAR_MCP_GATEWAY_TOKEN") or "").strip() else "missing"
+                            },
+                            **{
+                                name: {
+                                    "configured": bool(details.get("configured")),
+                                    "authentication": details.get("authentication", "unknown")
+                                }
+                                for name, details in mcp_provider_status.items()
                             }
-                            for name, details in mcp_provider_status.items()
                         }
                     },
                     "tasks": {
