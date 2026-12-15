@@ -847,6 +847,29 @@
       if (window.fmstarParticles) window.fmstarParticles.stop();
     }
 
+    // Video jobs are asynchronous: poll FMStar's task endpoint instead of
+    // treating a queued task id as a finished downloadable video.
+    if (result && result.task_id && !result.video_url && /queued|pending|processing|running|in_progress/i.test(String(result.status || ""))) {
+      const taskUrl = typeof window.fmstarApiUrl === "function"
+        ? window.fmstarApiUrl("/api/v1/tasks/" + encodeURIComponent(result.task_id))
+        : "/api/v1/tasks/" + encodeURIComponent(result.task_id);
+      for (let poll = 0; poll < 36; poll++) {
+        if (previewEl) previewEl.textContent = "⏳ OmniRoot يعمل على توليد الفيديو... (" + (poll + 1) + "/36)";
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        try {
+          const taskResponse = await fetch(taskUrl, { method: "GET", headers: { "Accept": "application/json" } });
+          const taskData = await taskResponse.json();
+          if (!taskResponse.ok || taskData.ok === false) throw new Error("Video task polling failed");
+          result = Object.assign({}, result, taskData);
+          if (result.video_url || /completed|succeeded|success/i.test(String(result.status || ""))) break;
+          if (/failed|cancelled|canceled|error/i.test(String(result.status || ""))) break;
+        } catch (pollError) {
+          if (previewEl) previewEl.textContent = "تعذر تحديث حالة الفيديو مؤقتاً. رقم المهمة: " + result.task_id;
+          break;
+        }
+      }
+    }
+
     const previewText = result.preview || result.poem || result.result || result.structured_script || result.text || result.output || JSON.stringify(result, null, 2);
     if (previewEl) {
       previewEl.textContent = "";
