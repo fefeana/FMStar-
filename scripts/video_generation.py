@@ -1,7 +1,8 @@
-"""Real image-to-video submission through the configured OmniRoute gateway.
+"""Real text-to-video and optional image-to-video submission through OmniRoot.
 
-The gateway owns provider selection and quota fallback. FMStar never substitutes
-an FFmpeg still-image animation for generative video.
+Text-to-video is the default path; a reference image is optional. The gateway
+owns provider selection and quota fallback. FMStar never substitutes an
+FFmpeg still-image animation for generative video.
 """
 import json
 import os
@@ -76,7 +77,7 @@ def _model_from_catalog(api, key):
         text = " ".join(str(x) for x in (endpoints if isinstance(endpoints, list) else [endpoints]) + (modalities if isinstance(modalities, list) else [modalities]) + (caps if isinstance(caps, list) else [caps])).lower()
         if model_id and ("video" in text or row.get("type") == "video" or row.get("modality") == "video"):
             return model_id
-    raise VideoGenerationError("video_model_unavailable", "No video-capable model was advertised by OmniRoot. Configure OMNIROOT_VIDEO_MODEL only after confirming a connected image-to-video model.", 503)
+    raise VideoGenerationError("video_model_unavailable", "No video-capable model was advertised by OmniRoot. Check that a text-to-video-capable provider is enabled in OmniRoot.", 503)
 
 
 def _extract_result(raw):
