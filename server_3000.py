@@ -320,40 +320,6 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
             }
 
         task_id = str(uuid.uuid4())[:8]
-                task_entry = {
-                    "id": task_id,
-                    "status": "degraded",
-                    "created_at": time.time(),
-                    "agent": agent,
-                    "mode": mode,
-                    "prompt": prompt,
-                    "result": media_result,
-                }
-                _store_task(task_id, task_entry)
-                plan_text = plan_result.get("preview", "") if isinstance(plan_result, dict) else ""
-                return 200, {
-                    "ok": True,
-                    "degraded": True,
-                    "task_id": task_id,
-                    "status": "completed_with_local_motion",
-                    "provider": media_result.get("renderer"),
-                    "planning_provider": plan_result.get("provider") if isinstance(plan_result, dict) else None,
-                    "preview": media_result.get("note", "تم تجهيز مقطع MP4.") + (("\n\n" + plan_text) if plan_text else ""),
-                    "video_url": media_result["video_url"],
-                    "duration_seconds": media_result["duration_seconds"],
-                    "width": media_result["width"],
-                    "height": media_result["height"],
-                    "note": media_result["note"],
-                }
-            except MediaPipelineError as exc:
-                status = 503 if exc.code == "renderer_unavailable" else 400
-                return status, {
-                    "ok": False,
-                    "status": exc.code,
-                    "error": str(exc),
-                }
-
-        task_id = str(uuid.uuid4())[:8]
         task_entry = {
             "id": task_id,
             "status": "running",
