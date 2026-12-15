@@ -1,0 +1,121 @@
+"""Real image-to-video submission through the configured OmniRoute gateway.
+
+The gateway owns provider selection and quota fallback. FMStar never substitutes
+an FFmpeg still-image animation for generative video.
+"""
+import json
+import os
+import time
+import uuid
+import urllib.error
+import urllib.parse
+import urllib.request
+
+
+class VideoGenerationError(RuntimeError):
+    def __init__(self, code, message, http_status=502):
+        super().__init__(message)
+        self.code = code
+        self.http_status = http_status
+
+
+def _config():
+    base = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or "").strip().rstrip("/")
+    key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
+    if not base or not key:
+        raise VideoGenerationError("omniroot_not_configured", "OmniRoot video gateway is not configured.", 503)
+    if base.endswith("/v1"):
+        api = base
+    elif base.endswith("/api/v1"):
+        api = base
+    else:
+        api = base + "/v1"
+    return api, key
+
+
+def _request(url, key, method="GET", payload=None, timeout=25, request_id=None):
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Authorization": "Bearer " + key, "Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    if request_id:
+        headers["Idempotency-Key"] = request_id
+        headers["X-Request-Id"] = request_id
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            raw = response.read(8 * 1024 * 1024)
+            parsed = json.loads(raw.decode("utf-8", errors="replace") or "{}")
+            return parsed, dict(response.headers.items())
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(2048).decode("utf-8", errors="replace")
+        # Do not retry quota/validation errors blindly: OmniRoute is responsible
+        # for selecting/falling back to eligible providers.
+        if exc.code in (400, 401, 403, 404, 409, 422, 429):
+            raise VideoGenerationError("upstream_rejected", "OmniRoot rejected the video request (HTTP %s)." % exc.code, exc.code)
+        raise VideoGenerationError("upstream_error", "OmniRoot video request failed (HTTP %s)." % exc.code, 502)
+    except (TimeoutError, OSError) as exc:
+        # Submission timeout is ambiguous: do not submit again and risk duplicate billing.
+        raise VideoGenerationError("upstream_timeout", "OmniRoot did not confirm the submission. The request was not retried to avoid duplicate generation.", 504)
+
+
+def _model_from_catalog(api, key):
+    configured = (os.getenv("OMNIROOT_VIDEO_MODEL") or os.getenv("OMNIROUTE_VIDEO_MODEL") or "").strip()
+    if configured:
+        return configured
+    catalog, _ = _request(api + "/models", key, timeout=12)
+    rows = catalog.get("data") or catalog.get("models") or []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        model_id = str(row.get("id") or row.get("name") or "").strip()
+        meta = row.get("metadata") or {}
+        endpoints = row.get("supportedEndpoints") or row.get("supported_endpoints") or meta.get("supportedEndpoints") or []
+        modalities = row.get("output_modalities") or row.get("outputModalities") or meta.get("output_modalities") or []
+        caps = row.get("capabilities") or meta.get("capabilities") or []
+        text = " ".join(str(x) for x in (endpoints if isinstance(endpoints, list) else [endpoints]) + (modalities if isinstance(modalities, list) else [modalities]) + (caps if isinstance(caps, list) else [caps])).lower()
+        if model_id and ("video" in text or row.get("type") == "video" or row.get("modality") == "video"):
+            return model_id
+    raise VideoGenerationError("video_model_unavailable", "No video-capable model was advertised by OmniRoot. Configure OMNIROOT_VIDEO_MODEL only after confirming a connected image-to-video model.", 503)
+
+
+def _extract_result(raw):
+    data = raw.get("data") if isinstance(raw.get("data"), dict) else raw
+    if isinstance(data, list):
+        data = data[0] if data else {}
+    if not isinstance(data, dict):
+        data = {}
+    task_id = data.get("task_id") or data.get("id") or raw.get("task_id") or raw.get("id")
+    video_url = data.get("video_url") or data.get("url") or data.get("output_url")
+    results = data.get("results") or raw.get("results") or []
+    if not video_url and results and isinstance(results[0], dict):
+        video_url = results[0].get("url") or results[0].get("video_url")
+    status = str(data.get("status") or raw.get("status") or ("completed" if video_url else "queued")).lower()
+    return task_id, video_url, status, data
+
+
+def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16"):
+    if not isinstance(image_data_url, str) or not image_data_url.startswith("data:image/"):
+        raise VideoGenerationError("image_required", "A valid image data URL is required.", 400)
+    if len(image_data_url) > 7 * 1024 * 1024:
+        raise VideoGenerationError("image_too_large", "Reference image exceeds the supported upload size.", 413)
+    api, key = _config()
+    model = _model_from_catalog(api, key)
+    request_id = str(uuid.uuid4())
+    image_field = (os.getenv("OMNIROOT_VIDEO_IMAGE_FIELD") or "image").strip()
+    payload = {"model": model, "prompt": prompt, "duration": max(3, min(int(duration), 10)), "aspect_ratio": aspect_ratio}
+    payload[image_field] = image_data_url
+    raw, headers = _request(api + "/videos/generations", key, method="POST", payload=payload, timeout=25, request_id=request_id)
+    task_id, video_url, status, data = _extract_result(raw)
+    return {
+        "ok": True,
+        "provider": "omniroot",
+        "model": data.get("model") or model,
+        "task_id": str(task_id) if task_id else None,
+        "status": status,
+        "video_url": video_url,
+        "request_id": headers.get("X-OmniRoute-Request-Id") or request_id,
+        "cost_usd": headers.get("X-OmniRoute-Response-Cost"),
+        "provider_name": headers.get("X-OmniRoute-Provider"),
+        "note": "تم إرسال الصورة والوصف إلى OmniRoot لاختيار محرك فيديو مؤهل." if not video_url else "اكتمل توليد الفيديو عبر OmniRoot."
+    }
