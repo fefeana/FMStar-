@@ -198,7 +198,7 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertTrue(task_data.get("ok"))
         self.assertEqual(task_data["task"]["id"], data["task_id"])
 
-    def test_v1_reference_image_submits_real_video_task_and_polls_result(self):
+    def test_v1_text_to_video_submits_without_image_and_polls_result(self):
         import http.server
         import threading
 
@@ -264,15 +264,11 @@ class FMStarStudioTests(unittest.TestCase):
                     time.sleep(0.1)
             self.assertTrue(ready)
 
-            image_data = (
-                "data:image/png;base64,"
-                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII="
-            )
             conn = http.client.HTTPConnection("127.0.0.1", test_port, timeout=10)
             conn.request(
                 "POST",
                 "/api/v1/studio/generate",
-                body=json.dumps({"prompt": "مشهد سينمائي تجريبي", "mode": "فيديو", "reference_image": image_data}),
+                body=json.dumps({"prompt": "مشهد سينمائي تجريبي", "mode": "فيديو"}),
                 headers={"Content-Type": "application/json"},
             )
             resp = conn.getresponse()
@@ -281,9 +277,9 @@ class FMStarStudioTests(unittest.TestCase):
             self.assertEqual(resp.status, 200)
             self.assertTrue(data.get("ok"))
             self.assertEqual(data.get("task_id"), "mock-video-task")
-            self.assertEqual(data.get("generation_mode"), "image_to_video")
+            self.assertEqual(data.get("generation_mode"), "text_to_video")
             self.assertEqual(seen.get("path"), "/v1/videos/generations")
-            self.assertEqual(seen["payload"].get("image"), image_data)
+            self.assertNotIn("image", seen["payload"])
             self.assertNotEqual(data.get("provider"), "ffmpeg-still-image-motion")
 
             poll = http.client.HTTPConnection("127.0.0.1", test_port, timeout=10)
