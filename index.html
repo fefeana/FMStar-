@@ -677,11 +677,44 @@
                     resultBox.appendChild(imageEl);
                 }
                 if (selectedTool === 'فيديو') {
-                    const videoNotice = document.createElement('p');
-                    videoNotice.className = 'fmstar-generation-subtitle';
-                    videoNotice.style.marginTop = '14px';
-                    videoNotice.textContent = 'هذه معاينة للسيناريو وتجهيز المشاهد؛ ملف الفيديو النهائي يتطلب محرك فيديو متصلاً.';
-                    resultBox.appendChild(videoNotice);
+                    if (data.task_id && !data.video_url) {
+                        resultBox.innerHTML = '<div class="fmstar-generation-title">جاري إنشاء الفيديو من وصفك…</div><div class="fmstar-generation-subtitle">OmniRoot ينفذ مهمة الفيديو. لن نعرض صورة بديلة.</div>';
+                        let task = data;
+                        for (let poll = 0; poll < 36; poll++) {
+                            await new Promise(resolve => setTimeout(resolve, 5000));
+                            const taskResponse = await fetch(window.fmstarApiUrl('/api/v1/tasks/' + encodeURIComponent(data.task_id)), { credentials: 'same-origin' });
+                            task = await taskResponse.json();
+                            if (!taskResponse.ok || task.ok === false) throw new Error(task.error || 'تعذر تحديث حالة الفيديو.');
+                            if (task.video_url || /completed|succeeded|success/i.test(String(task.status || ''))) break;
+                            if (/failed|cancelled|canceled|error/i.test(String(task.status || ''))) throw new Error(task.error || 'فشل محرك الفيديو.');
+                            resultBox.querySelector('.fmstar-generation-title').textContent = 'جاري إنشاء الفيديو… ' + (poll + 1) + '/36';
+                        }
+                        data = Object.assign({}, data, task);
+                    }
+                    if (data.video_url && /^https?:\\/\\//i.test(data.video_url)) {
+                        resultBox.innerHTML = '<div class="fmstar-result-heading">اكتمل الفيديو ✨</div>';
+                        const video = document.createElement('video');
+                        video.controls = true;
+                        video.playsInline = true;
+                        video.preload = 'metadata';
+                        video.src = data.video_url;
+                        video.style.width = '100%';
+                        video.style.maxHeight = '420px';
+                        video.style.marginTop = '12px';
+                        video.style.borderRadius = '14px';
+                        resultBox.appendChild(video);
+                        const download = document.createElement('a');
+                        download.href = data.video_url;
+                        download.target = '_blank';
+                        download.rel = 'noopener';
+                        download.textContent = 'تنزيل الفيديو';
+                        download.className = 'inline-block mt-3 px-4 py-2 rounded-full border border-white/20';
+                        resultBox.appendChild(download);
+                    } else if (data.task_id) {
+                        resultBox.innerHTML = '<div class="fmstar-generation-title">الفيديو ما زال قيد المعالجة</div><div class="fmstar-generation-subtitle">رقم المهمة: ' + String(data.task_id).replace(/[<>&"]/g, '') + '</div>';
+                    } else {
+                        throw new Error('لم يرجع محرك الفيديو رابط ملف فيديو صالحاً.');
+                    }
                 }
 
                 // Recite text outputs only; do not read a full video production brief aloud.
