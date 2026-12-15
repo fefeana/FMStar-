@@ -271,29 +271,55 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                 system_prompt = "أنت مساعد إبداعي في استوديو FMStar. أنشئ مسودة أصلية مفيدة وفق نوع العمل المطلوب."
 
         reference_image = body_data.get("reference_image") or body_data.get("image")
-        if reference_image:
-            if os.getenv("FMSTAR_ENABLE_LOCAL_MEDIA_RENDER", "false").strip().lower() != "true":
-                return 503, {
-                    "ok": False,
-                    "status": "media_worker_not_enabled",
-                    "error": "محرك الرندر المحلي غير مفعّل على خادم الواجهة. يلزم عامل وسائط مخصص أو مزود فيديو متصل.",
-                }
+        mode_key = (mode or "").strip().lower()
+        is_video = mode_key in ("فيديو", "video", "film", "cinematic")
+        if is_video:
+            if not reference_image:
+                return 400, {"ok": False, "status": "image_required", "error": "أضيفي صورة مرجعية لتوليد فيديو من صورة ووصف."}
             try:
-                from scripts.media_pipeline import MediaPipelineError, render_image_motion_mp4
-                plan_result = _omniroute_chat(
-                    prompt,
-                    system_text=system_prompt,
-                    agent=agent,
-                    mode=mode,
-                )
-                output_dir = Path(__file__).resolve().parent / "public" / "generated"
-                media_result = render_image_motion_mp4(
-                    reference_image,
+                from scripts.video_generation import VideoGenerationError, submit_image_to_video
+                media_result = submit_image_to_video(
                     prompt=prompt,
-                    output_dir=output_dir,
-                    duration_seconds=5,
+                    image_data_url=reference_image,
+                    duration=body_data.get("duration", 5),
+                    aspect_ratio=body_data.get("aspect_ratio", "9:16"),
                 )
-                task_id = str(uuid.uuid4())[:8]
+                task_id = media_result.get("task_id") or str(uuid.uuid4())[:8]
+                task_entry = {
+                    "id": task_id,
+                    "status": media_result.get("status", "queued"),
+                    "created_at": time.time(),
+                    "agent": "omniroot",
+                    "mode": "video",
+                    "prompt": prompt,
+                    "result": media_result,
+                }
+                _store_task(task_id, task_entry)
+                return 200, {
+                    "ok": True,
+                    "degraded": False,
+                    "task_id": task_id,
+                    "status": media_result.get("status", "queued"),
+                    "provider": media_result.get("provider"),
+                    "model": media_result.get("model"),
+                    "video_url": media_result.get("video_url"),
+                    "cost_usd": media_result.get("cost_usd"),
+                    "preview": media_result.get("note", "تم إرسال مهمة الفيديو إلى OmniRoot."),
+                    "note": "إذا كانت المهمة قيد التنفيذ، يلزم الاستعلام عن task_id حتى يكتمل الملف."
+                }
+            except VideoGenerationError as exc:
+                return exc.http_status, {"ok": False, "status": exc.code, "error": str(exc)}
+            except Exception:
+                return 502, {"ok": False, "status": "video_gateway_error", "error": "تعذر إكمال طلب الفيديو عبر OmniRoot."}
+
+        if reference_image:
+            return 400, {
+                "ok": False,
+                "status": "unsupported_image_mode",
+                "error": "الصورة المرجعية مدعومة حالياً لمسار توليد الفيديو فقط."
+            }
+
+        task_id = str(uuid.uuid4())[:8]
                 task_entry = {
                     "id": task_id,
                     "status": "degraded",
