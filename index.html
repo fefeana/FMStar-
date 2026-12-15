@@ -685,13 +685,16 @@
                             const taskResponse = await fetch(window.fmstarApiUrl('/api/v1/tasks/' + encodeURIComponent(data.task_id)), { credentials: 'same-origin' });
                             task = await taskResponse.json();
                             if (!taskResponse.ok || task.ok === false) throw new Error(task.error || 'تعذر تحديث حالة الفيديو.');
-                            if (task.video_url || /completed|succeeded|success/i.test(String(task.status || ''))) break;
+                            if (task.video_url) break;
                             if (/failed|cancelled|canceled|error/i.test(String(task.status || ''))) throw new Error(task.error || 'فشل محرك الفيديو.');
+                            if (/completed|succeeded|success/i.test(String(task.status || ''))) {
+                                throw new Error(task.error || 'أعلن المحرك اكتمال المهمة لكنه لم يرجع رابط ملف الفيديو.');
+                            }
                             resultBox.querySelector('.fmstar-generation-title').textContent = 'جاري إنشاء الفيديو… ' + (poll + 1) + '/36';
                         }
                         data = Object.assign({}, data, task);
                     }
-                    if (data.video_url && /^https?:\\/\\//i.test(data.video_url)) {
+                    if (data.video_url && /^https?:\/\//i.test(data.video_url)) {
                         resultBox.innerHTML = '<div class="fmstar-result-heading">اكتمل الفيديو ✨</div>';
                         const video = document.createElement('video');
                         video.controls = true;
