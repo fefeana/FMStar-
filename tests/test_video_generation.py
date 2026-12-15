@@ -30,6 +30,27 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertEqual(result["task_id"], "video-task-123")
         self.assertEqual(result["provider_name"], "runway")
 
+
+    def test_text_to_video_uses_video_endpoint_without_image(self):
+        captured = {}
+
+        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None):
+            captured.update(url=url, method=method, payload=payload, request_id=request_id)
+            return {"id": "text-video-task-456", "status": "queued", "model": "runway/gen-3"}, {
+                "X-OmniRoute-Provider": "runway",
+            }
+
+        with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
+            with patch.object(video_generation, "_model_from_catalog", return_value="runway/gen-3"):
+                with patch.object(video_generation, "_request", side_effect=fake_request):
+                    result = video_generation.submit_text_to_video("A tiny astronaut walking on Mars")
+
+        self.assertEqual(captured["url"], "https://omni.example/v1/videos/generations")
+        self.assertEqual(captured["method"], "POST")
+        self.assertEqual(captured["payload"]["prompt"], "A tiny astronaut walking on Mars")
+        self.assertNotIn("image", captured["payload"])
+        self.assertEqual(result["task_id"], "text-video-task-456")
+
     def test_no_fallback_to_text_or_ffmpeg_when_video_model_missing(self):
         with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
             with patch.object(video_generation, "_model_from_catalog", side_effect=video_generation.VideoGenerationError("video_model_unavailable", "no video model", 503)):
