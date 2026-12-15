@@ -388,7 +388,7 @@ class FMStarStudioTests(unittest.TestCase):
             self.assertEqual(data.get("provider"), "omniroute")
             self.assertEqual(data.get("preview"), "معاينة حية من OmniRoute")
             self.assertEqual(seen_payloads[0].get("model"), "mock-omni")
-            self.assertIn("الفكرة: اختبار", seen_payloads[0]["messages"][1]["content"])
+            self.assertEqual(seen_payloads[0]["messages"][1]["content"], "اختبار")
 
             # Verify the mobile/global-studio chat endpoint reaches the configured
             # provider bridge for every selectable agent, not only the v1 generator.
