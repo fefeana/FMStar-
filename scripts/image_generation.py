@@ -37,12 +37,36 @@ def _request(url, key, payload=None):
         raise ImageGenerationError("upstream_timeout", "OmniRoot image request timed out; it was not automatically resubmitted.", 504)
 
 
+def _image_model(api, key):
+    configured = (os.getenv("OMNIROOT_IMAGE_MODEL") or os.getenv("OMNIROUTE_IMAGE_MODEL") or "").strip()
+    if configured:
+        return configured
+    req = urllib.request.Request(api + "/models", headers={"Authorization": "Bearer " + key, "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            catalog = json.loads(response.read(4 * 1024 * 1024).decode("utf-8", errors="replace") or "{}")
+    except Exception:
+        raise ImageGenerationError("image_model_unavailable", "OmniRoot could not provide its image model catalog.", 503)
+    rows = catalog.get("data") or catalog.get("models") or []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        meta = row.get("metadata") or {}
+        values = []
+        for key_name in ("supportedEndpoints", "supported_endpoints", "output_modalities", "outputModalities", "capabilities"):
+            value = row.get(key_name, meta.get(key_name, []))
+            values.extend(value if isinstance(value, list) else [value])
+        capability_text = " ".join(str(value) for value in values).lower()
+        model_id = str(row.get("id") or row.get("name") or "").strip()
+        if model_id and ("image" in capability_text or row.get("type") == "image" or row.get("modality") == "image"):
+            return model_id
+    raise ImageGenerationError("image_model_unavailable", "No image-capable model was advertised by OmniRoot.", 503)
+
+
 def submit_text_to_image(prompt):
     api, key = _config()
-    model = (os.getenv("OMNIROOT_IMAGE_MODEL") or os.getenv("OMNIROUTE_IMAGE_MODEL") or "").strip()
-    payload = {"prompt": prompt, "n": 1, "size": "1024x1024"}
-    if model:
-        payload["model"] = model
+    model = _image_model(api, key)
+    payload = {"model": model, "prompt": prompt, "n": 1, "size": "1024x1024"}
     raw, headers = _request(api + "/images/generations", key, payload)
     data = raw.get("data") or raw.get("images") or []
     if isinstance(data, dict):
