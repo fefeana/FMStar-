@@ -296,16 +296,21 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                 return 502, {"ok": False, "status": "image_gateway_error", "error": "تعذر إكمال توليد الصورة عبر OmniRoot."}
         is_video = mode_key in ("فيديو", "video", "film", "cinematic")
         if is_video:
-            if not reference_image:
-                return 400, {"ok": False, "status": "image_required", "error": "أضيفي صورة مرجعية لتوليد فيديو من صورة ووصف."}
             try:
-                from scripts.video_generation import VideoGenerationError, submit_image_to_video
-                media_result = submit_image_to_video(
-                    prompt=prompt,
-                    image_data_url=reference_image,
-                    duration=body_data.get("duration", 5),
-                    aspect_ratio=body_data.get("aspect_ratio", "9:16"),
-                )
+                from scripts.video_generation import VideoGenerationError, submit_image_to_video, submit_text_to_video
+                if reference_image:
+                    media_result = submit_image_to_video(
+                        prompt=prompt,
+                        image_data_url=reference_image,
+                        duration=body_data.get("duration", 5),
+                        aspect_ratio=body_data.get("aspect_ratio", "9:16"),
+                    )
+                else:
+                    media_result = submit_text_to_video(
+                        prompt=prompt,
+                        duration=body_data.get("duration", 5),
+                        aspect_ratio=body_data.get("aspect_ratio", "9:16"),
+                    )
                 task_id = media_result.get("task_id") or str(uuid.uuid4())[:8]
                 task_entry = {
                     "id": task_id,
@@ -327,6 +332,7 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                     "video_url": media_result.get("video_url"),
                     "cost_usd": media_result.get("cost_usd"),
                     "preview": media_result.get("note", "تم إرسال مهمة الفيديو إلى OmniRoot."),
+                    "generation_mode": "image_to_video" if reference_image else "text_to_video",
                     "note": "إذا كانت المهمة قيد التنفيذ، يلزم الاستعلام عن task_id حتى يكتمل الملف."
                 }
             except VideoGenerationError as exc:
