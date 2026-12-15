@@ -1,43 +1,58 @@
-# Supabase setup for FMStar
+# Supabase setup for FMStar AI Studio
 
-Target branch: \`FMStar--v2\`. This directory defines the first database migration; it does not connect to or modify a hosted project by itself.
+Target GitHub branch: `FMStar--v2`.
+
+This folder contains versioned database migrations. Committing a migration does **not** connect to, resume, or modify a hosted Supabase project.
+
+## Project identity and safety
+
+- Product name: `FMStar AI Studio`.
+- Configure the actual Supabase project ref only after confirming the active project in the Supabase dashboard.
+- Do not assume the old paused project is the target.
+- Before applying migrations, inspect existing tables, Auth settings, Storage buckets, and backups.
+- The migrations are additive; do not drop tables or overwrite user data to force deployment.
 
 ## Environment variables
 
-### Browser / Next.js frontend
-Set these in the frontend hosting environment (and locally in \`frontend/.env.local\`):
+### Browser / static frontend
 
-- \`NEXT_PUBLIC_SUPABASE_URL\`: Project URL from Supabase Project Settings → API.
-- \`NEXT_PUBLIC_SUPABASE_ANON_KEY\`: Publishable/anon key from the same page. This key is public by design and is safe only with RLS enabled.
+- `API_BASE_URL`: public HTTPS base URL of the FMStar backend; this is not a secret.
+- `SUPABASE_URL`: Supabase project URL, if the browser-side Auth adapter is enabled.
+- `SUPABASE_ANON_KEY`: publishable/anon key only; use only with RLS enabled.
+
+For a Next.js build, use the framework's public-variable prefix only for the URL and publishable key. Never expose a service-role key.
 
 ### Backend / Render
-Only set these if/when the server-side persistence adapter is enabled:
 
-- \`SUPABASE_URL\`: Project URL.
-- \`SUPABASE_SERVICE_ROLE_KEY\`: Secret service-role key; server-side secret only. Never prefix it with \`NEXT_PUBLIC_\`, commit it, put it in Android, or paste it into chat.
-- \`SUPABASE_DB_URL\`: Direct/session-pooler PostgreSQL connection string, only for server tools that explicitly need PostgreSQL. Prefer the Supabase connection pooler for long-lived/serverless workloads and keep its password secret.
+- `SUPABASE_URL`: Supabase project URL.
+- `SUPABASE_SERVICE_ROLE_KEY`: server-only secret; never put it in HTML, GitHub Pages, Android, or committed files.
+- `SUPABASE_DB_URL`: optional PostgreSQL connection string for controlled server-side migration tooling only.
+- `OMNIROOT_BASE_URL`, `OMNIROOT_API_KEY`, `OMNIROOT_MODEL`: server-side model gateway configuration.
+- `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`: optional server-side provider credentials.
+- `FMSTAR_SECRET_KEY`: backend application secret.
+- `PORT`: hosting-platform assigned port.
 
-Do not configure a service-role key in the browser. Do not assume that a non-empty environment variable means the database is reachable.
+Use real values only in the hosting provider's secret/environment settings. Keep `.env` ignored and commit placeholders only.
 
-## Migration
+## Current schema
 
-1. Confirm the intended Supabase project ref and that it is a development project or has a verified backup.
-2. Inspect the hosted project's existing tables, auth providers, and storage buckets. This initial migration intentionally fails if its table names already exist; do not rename/drop existing objects to force it through.
-3. Install Supabase CLI and authenticate locally (\`supabase login\`).
-4. Link the correct project (\`supabase link --project-ref <project-ref>\`).
-5. Review the SQL, then apply it to the development project with \`supabase db push\`.
-6. Run the database tests with \`supabase test db\`.
+The initial migration creates profiles, projects, creations, assets, generation_jobs, job_events, library_items, and server-only provider_connections. The follow-up billing migration adds:
 
-The migration uses Supabase Auth UUIDs and \`auth.uid()\`. It creates \`creations\` to match the current dashboard query and adds profiles, projects, assets, generation_jobs, job_events, library_items, and server-only provider_connections. It does not create Storage buckets or migrate Firebase/Room records.
+- `subscription_plans`: weekly, monthly, and yearly plan definitions.
+- `user_subscriptions`: a user's purchased plan and its active period.
+- `payment_transactions`: payment attempts and provider references, without storing card numbers or security codes.
+- `user_entitlements`: server-issued feature access.
 
-## RLS model
+The billing schema is designed for one-time payments. It does not enable automatic renewal. Payment confirmation and entitlement writes must be performed by a trusted backend after verifying the payment provider's signed callback/API response. Never trust a browser success message as proof of payment.
 
-- User-owned records use \`owner_id = auth.uid()\` (profiles use \`id = auth.uid()\`).
-- Job events are append-only for authenticated clients and must belong to the caller's own job.
-- Published library catalog metadata is readable by authenticated users; writes are reserved for server-side service-role operations.
-- Provider connection metadata has RLS enabled but no browser policies or browser grants.
-- Service-role credentials bypass RLS and must stay server-side.
+## Apply and verify migrations
 
-## Verification boundaries
+1. Confirm the intended active Supabase project and its project ref.
+2. Verify a recent backup or use a fresh development project.
+3. Inspect existing objects and compare them with the migration files.
+4. Install Supabase CLI and authenticate with `supabase login`.
+5. Link only the confirmed project using `supabase link --project-ref <confirmed-project-ref>`.
+6. Review the migration diff before applying with `supabase db push`.
+7. Run database tests and verify RLS with two separate test users.
 
-The repository CI can validate code and migration structure without secrets. A real read/write test must run against the linked development project with two distinct authenticated test users, and must verify cross-user reads/writes are denied. Do not use production user data for smoke tests. Keep the transaction rollback and remove any test accounts created for the test.
+The repository currently stores the schema only. No hosted Supabase migration has been applied by this commit.
