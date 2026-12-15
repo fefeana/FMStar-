@@ -388,6 +388,7 @@
                         <button type="button" data-tool="أغنية" class="tool-chip chip active px-3 py-1 rounded-full text-[11px] font-medium">أغنية</button>
                         <button type="button" data-tool="قصيدة" class="tool-chip chip px-3 py-1 rounded-full text-[11px] font-medium">قصيدة</button>
                         <button type="button" data-tool="فيديو" class="tool-chip chip px-3 py-1 rounded-full text-[11px] font-medium">فيديو</button>
+                        <button type="button" data-tool="صورة" class="tool-chip chip px-3 py-1 rounded-full text-[11px] font-medium">صورة</button>
                     </div>
                     <span id="charCount" class="text-xs font-mono text-gray-400 px-3 py-1 rounded-full border border-white/5 bg-white/5">0 / 4000</span>
                 </div>
@@ -663,6 +664,18 @@
                 outputNode.className = 'fmstar-output-text';
                 outputNode.textContent = generatedResult;
                 resultBox.appendChild(outputNode);
+                if (selectedTool === 'صورة' && data.image_url) {
+                    const imageEl = document.createElement('img');
+                    imageEl.src = data.image_url;
+                    imageEl.alt = 'الصورة التي أنشأها FMStar';
+                    imageEl.loading = 'lazy';
+                    imageEl.style.width = '100%';
+                    imageEl.style.maxHeight = '420px';
+                    imageEl.style.objectFit = 'contain';
+                    imageEl.style.borderRadius = '14px';
+                    imageEl.style.marginTop = '14px';
+                    resultBox.appendChild(imageEl);
+                }
                 if (selectedTool === 'فيديو') {
                     const videoNotice = document.createElement('p');
                     videoNotice.className = 'fmstar-generation-subtitle';
