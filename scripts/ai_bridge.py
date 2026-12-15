@@ -188,7 +188,7 @@ def _try_omniroute(prompt_text: str, agent: str = "auto", system_text: str = "",
 
 def _try_direct_env_apis(prompt_text: str, agent: str = "auto", system_text: str = "", timeout: int = 25):
     attempts = []
-    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_KEY-KEY") or "").strip()
     openai_key = (os.getenv("OPENAI_API_KEY") or "").strip()
     anthropic_key = (os.getenv("ANTHROPIC_API_KEY") or "").strip()
 
@@ -385,7 +385,7 @@ def health_status():
         "env_providers": {
             "omniroute": bool((os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()),
             "omniroot": bool((os.getenv("OMNIROOT_BASE_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or "").strip()),
-            "gemini": bool((os.getenv("GEMINI_API_KEY") or "").strip()),
+            "gemini": bool((os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_KEY-KEY") or "").strip()),
             "chatgpt": bool((os.getenv("OPENAI_API_KEY") or "").strip()),
             "claude": bool((os.getenv("ANTHROPIC_API_KEY") or "").strip()),
         },
