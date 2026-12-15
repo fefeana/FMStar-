@@ -94,6 +94,42 @@ def _extract_result(raw):
     return task_id, video_url, status, data
 
 
+
+def submit_text_to_video(prompt, duration=5, aspect_ratio="9:16"):
+    """Generate a video directly from a text prompt; no source image is required."""
+    api, key = _config()
+    model = _model_from_catalog(api, key)
+    request_id = str(uuid.uuid4())
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "duration": max(3, min(int(duration), 10)),
+        "aspect_ratio": aspect_ratio,
+    }
+    raw, headers = _request(
+        api + "/videos/generations", key, method="POST",
+        payload=payload, timeout=25, request_id=request_id
+    )
+    task_id, video_url, status, data = _extract_result(raw)
+    if not task_id and not video_url:
+        raise VideoGenerationError(
+            "invalid_upstream_response",
+            "OmniRoot accepted no identifiable text-to-video task and returned no video URL.", 502
+        )
+    return {
+        "ok": True,
+        "provider": "omniroot",
+        "model": data.get("model") or model,
+        "task_id": str(task_id) if task_id else None,
+        "status": status,
+        "video_url": video_url,
+        "request_id": headers.get("X-OmniRoute-Request-Id") or request_id,
+        "cost_usd": headers.get("X-OmniRoute-Response-Cost"),
+        "provider_name": headers.get("X-OmniRoute-Provider"),
+        "note": "تم إرسال وصف الفيديو مباشرة إلى OmniRoot لتوليده من النص." if not video_url else "اكتمل توليد الفيديو من الوصف عبر OmniRoot."
+    }
+
+
 def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16"):
     if not isinstance(image_data_url, str) or not image_data_url.startswith("data:image/"):
         raise VideoGenerationError("image_required", "A valid image data URL is required.", 400)
