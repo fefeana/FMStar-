@@ -1163,6 +1163,21 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             path_only = parsed.path
             query_params = urllib.parse.parse_qs(parsed.query)
 
+            if path_only.startswith("/api/v1/tasks/"):
+                task_id = urllib.parse.unquote(path_only.rsplit("/", 1)[-1])
+                try:
+                    from scripts.video_generation import VideoGenerationError, retrieve_video_task
+                    task_result = retrieve_video_task(task_id)
+                    with _FMSTAR_TASKS_LOCK:
+                        local_task = FMSTAR_TASKS.get(task_id)
+                        if local_task:
+                            local_task["status"] = task_result.get("status", local_task.get("status"))
+                            local_task["result"] = task_result
+                    self._send_json(200, task_result, strict_security=True)
+                except VideoGenerationError as exc:
+                    self._send_json(exc.http_status, {"ok": False, "status": exc.code, "error": str(exc)}, strict_security=True)
+                return
+
             if path_only == '/favicon.ico':
                 self.send_response(204)
                 self.end_headers()
