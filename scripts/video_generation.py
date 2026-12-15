@@ -107,6 +107,8 @@ def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16
     payload[image_field] = image_data_url
     raw, headers = _request(api + "/videos/generations", key, method="POST", payload=payload, timeout=25, request_id=request_id)
     task_id, video_url, status, data = _extract_result(raw)
+    if not task_id and not video_url:
+        raise VideoGenerationError("invalid_upstream_response", "OmniRoot accepted no identifiable video task and returned no video URL.", 502)
     return {
         "ok": True,
         "provider": "omniroot",
