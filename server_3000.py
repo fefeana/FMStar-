@@ -272,6 +272,28 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
 
         reference_image = body_data.get("reference_image") or body_data.get("image")
         mode_key = (mode or "").strip().lower()
+        is_image = mode_key in ("صورة", "image", "images", "image-generation")
+        if is_image:
+            try:
+                from scripts.image_generation import ImageGenerationError, submit_text_to_image
+                image_result = submit_text_to_image(prompt=prompt)
+                image_url = image_result.get("image_url")
+                if not image_url:
+                    raise ImageGenerationError("invalid_image_response", "OmniRoot returned no generated image URL.", 502)
+                return 200, {
+                    "ok": True,
+                    "degraded": False,
+                    "artifact_type": "generated_image",
+                    "image_url": image_url,
+                    "provider": image_result.get("provider"),
+                    "model": image_result.get("model"),
+                    "cost_usd": image_result.get("cost_usd"),
+                    "preview": image_result.get("note", "اكتمل توليد الصورة عبر OmniRoot.")
+                }
+            except ImageGenerationError as exc:
+                return exc.http_status, {"ok": False, "status": exc.code, "error": str(exc)}
+            except Exception:
+                return 502, {"ok": False, "status": "image_gateway_error", "error": "تعذر إكمال توليد الصورة عبر OmniRoot."}
         is_video = mode_key in ("فيديو", "video", "film", "cinematic")
         if is_video:
             if not reference_image:
