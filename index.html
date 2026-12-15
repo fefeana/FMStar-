@@ -904,7 +904,7 @@
 
     const hasPreview = Boolean(
       (result.video_url && isSafeMediaUrl(result.video_url)) ||
-      (previewText && !result.selfHealed && !result.degraded && result.ok !== false)
+      (!result.task_id && previewText && !result.selfHealed && !result.degraded && result.ok !== false)
     );
     if (downloadEl && hasPreview) {
       downloadEl.removeAttribute("disabled");
