@@ -168,7 +168,7 @@ def _omniroute_chat(
 
     base_url = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip().rstrip(" \t\r\n.,;").rstrip("/")
     omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
-    gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    gemini_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_KEY-KEY") or "").strip()
     model_name = (os.getenv("OMNIROOT_MODEL") or os.getenv("OMNIROUTE_MODEL") or "gemini-2.5-flash").strip()
 
     diagnostics = []
@@ -1213,7 +1213,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
                 providers = [
                     {"id": "omniroute", "kind": "model-gateway", "configured": bool(omni_url and omni_key)},
-                    {"id": "gemini", "kind": "text", "configured": bool((os.getenv("GEMINI_API_KEY") or "").strip())},
+                    {"id": "gemini", "kind": "text", "configured": bool((os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_KEY-KEY") or "").strip())},
                     {"id": "openai", "kind": "text", "configured": bool((os.getenv("OPENAI_API_KEY") or "").strip())},
                     {"id": "anthropic", "kind": "text", "configured": bool((os.getenv("ANTHROPIC_API_KEY") or "").strip())},
                 ]
@@ -1283,7 +1283,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                     "omniroute_configured": bool((os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_CLOUD_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()),
                     "omniroot_configured": bool((os.getenv("OMNIROOT_BASE_URL") or "").strip() and (os.getenv("OMNIROOT_API_KEY") or "").strip()),
                     "omniroot_model": (os.getenv("OMNIROOT_MODEL") or os.getenv("OMNIROUTE_MODEL") or "auto").strip(),
-                    "gemini_configured": bool((os.getenv("GEMINI_API_KEY") or "").strip())
+                    "gemini_configured": bool((os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_KEY-KEY") or "").strip())
                 })
                 return
 
