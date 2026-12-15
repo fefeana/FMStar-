@@ -128,7 +128,12 @@ def retrieve_video_task(task_id):
         raise VideoGenerationError("invalid_task_id", "Invalid video task identifier.", 400)
     api, key = _config()
     encoded = urllib.parse.quote(str(task_id), safe="")
-    raw, headers = _request(api + "/videos/" + encoded, key, timeout=20)
+    try:
+        raw, headers = _request(api + "/videos/" + encoded, key, timeout=20)
+    except VideoGenerationError as exc:
+        if "HTTP 404" not in str(exc):
+            raise
+        raw, headers = _request(api + "/tasks/" + encoded, key, timeout=20)
     returned_id, video_url, status, data = _extract_result(raw)
     return {
         "ok": True,
