@@ -1,0 +1,42 @@
+import unittest
+from unittest.mock import patch
+
+from scripts import video_generation
+
+
+class OmniRootVideoTests(unittest.TestCase):
+    def test_image_to_video_uses_video_endpoint_and_idempotency(self):
+        captured = {}
+
+        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None):
+            captured.update(url=url, key=key, method=method, payload=payload, request_id=request_id)
+            return {"id": "video-task-123", "status": "queued", "model": "runway/gen-3"}, {
+                "X-OmniRoute-Provider": "runway",
+                "X-OmniRoute-Response-Cost": "0.0000000000",
+            }
+
+        with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
+            with patch.object(video_generation, "_model_from_catalog", return_value="runway/gen-3"):
+                with patch.object(video_generation, "_request", side_effect=fake_request):
+                    result = video_generation.submit_image_to_video(
+                        "A cinematic sunrise", "data:image/png;base64,AAAA"
+                    )
+
+        self.assertEqual(captured["url"], "https://omni.example/v1/videos/generations")
+        self.assertEqual(captured["method"], "POST")
+        self.assertEqual(captured["payload"]["model"], "runway/gen-3")
+        self.assertEqual(captured["payload"]["image"], "data:image/png;base64,AAAA")
+        self.assertTrue(captured["request_id"])
+        self.assertEqual(result["task_id"], "video-task-123")
+        self.assertEqual(result["provider_name"], "runway")
+
+    def test_no_fallback_to_text_or_ffmpeg_when_video_model_missing(self):
+        with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
+            with patch.object(video_generation, "_model_from_catalog", side_effect=video_generation.VideoGenerationError("video_model_unavailable", "no video model", 503)):
+                with self.assertRaises(video_generation.VideoGenerationError) as ctx:
+                    video_generation.submit_image_to_video("prompt", "data:image/png;base64,AAAA")
+        self.assertEqual(ctx.exception.code, "video_model_unavailable")
+
+
+if __name__ == "__main__":
+    unittest.main()
