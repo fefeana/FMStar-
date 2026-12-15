@@ -119,3 +119,22 @@ def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16
         "provider_name": headers.get("X-OmniRoute-Provider"),
         "note": "تم إرسال الصورة والوصف إلى OmniRoot لاختيار محرك فيديو مؤهل." if not video_url else "اكتمل توليد الفيديو عبر OmniRoot."
     }
+
+
+def retrieve_video_task(task_id):
+    if not task_id or len(str(task_id)) > 200 or "/" in str(task_id):
+        raise VideoGenerationError("invalid_task_id", "Invalid video task identifier.", 400)
+    api, key = _config()
+    encoded = urllib.parse.quote(str(task_id), safe="")
+    raw, headers = _request(api + "/videos/" + encoded, key, timeout=20)
+    returned_id, video_url, status, data = _extract_result(raw)
+    return {
+        "ok": True,
+        "task_id": str(returned_id or task_id),
+        "status": status,
+        "video_url": video_url,
+        "model": data.get("model"),
+        "error": data.get("error"),
+        "cost_usd": headers.get("X-OmniRoute-Response-Cost"),
+        "provider": headers.get("X-OmniRoute-Provider") or "omniroot",
+    }
