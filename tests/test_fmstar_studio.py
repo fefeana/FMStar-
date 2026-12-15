@@ -198,42 +198,111 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertTrue(task_data.get("ok"))
         self.assertEqual(task_data["task"]["id"], data["task_id"])
 
-    def test_v1_reference_image_renders_verified_mp4(self):
-        import shutil
-        from pathlib import Path
+    def test_v1_reference_image_submits_real_video_task_and_polls_result(self):
+        import http.server
+        import threading
 
-        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
-            self.skipTest("FFmpeg toolchain unavailable")
+        seen = {}
 
-        image_data = (
-            "data:image/png;base64,"
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII="
+        class MockVideoGateway(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def do_POST(self):
+                seen["path"] = self.path
+                length = int(self.headers.get("Content-Length", 0))
+                seen["payload"] = json.loads(self.rfile.read(length).decode("utf-8"))
+                body = json.dumps({"id": "mock-video-task", "status": "queued", "model": "mock-video"}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                body = json.dumps({
+                    "id": "mock-video-task",
+                    "status": "completed",
+                    "video_url": "https://cdn.example.test/fmstar.mp4",
+                }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        gateway = http.server.HTTPServer(("127.0.0.1", 0), MockVideoGateway)
+        gateway_thread = threading.Thread(target=gateway.serve_forever, daemon=True)
+        gateway_thread.start()
+
+        env = os.environ.copy()
+        test_port = _get_free_port()
+        env["PORT"] = str(test_port)
+        env["OMNIROOT_BASE_URL"] = f"http://127.0.0.1:{gateway.server_address[1]}/v1"
+        env["OMNIROOT_API_KEY"] = "test-video-key"
+        env["OMNIROOT_VIDEO_MODEL"] = "mock-video"
+        proc = subprocess.Popen(
+            [sys.executable, "server_3000.py"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
         )
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=120)
-        conn.request(
-            "POST",
-            "/api/v1/studio/generate",
-            body=json.dumps({"prompt": "مشهد سينمائي تجريبي", "mode": "فيديو", "reference_image": image_data}),
-            headers={"Content-Type": "application/json", "Origin": "https://fefeana.github.io"},
-        )
-        resp = conn.getresponse()
-        data = json.loads(resp.read().decode("utf-8"))
-        conn.close()
-        self.assertEqual(resp.status, 200)
-        self.assertTrue(data.get("ok"))
-        self.assertTrue(data.get("video_url", "").endswith(".mp4"))
-        self.assertEqual(data.get("provider"), "ffmpeg-still-image-motion")
+        try:
+            deadline = time.time() + 6.0
+            ready = False
+            while time.time() < deadline:
+                try:
+                    health = http.client.HTTPConnection("127.0.0.1", test_port, timeout=1)
+                    health.request("GET", "/api/v1/health")
+                    response = health.getresponse()
+                    response.read()
+                    health.close()
+                    if response.status == 200:
+                        ready = True
+                        break
+                except Exception:
+                    time.sleep(0.1)
+            self.assertTrue(ready)
 
-        media_conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        media_conn.request("GET", data["video_url"])
-        media_resp = media_conn.getresponse()
-        video_bytes = media_resp.read()
-        media_conn.close()
-        self.assertEqual(media_resp.status, 200)
-        self.assertIn(b"ftyp", video_bytes[:32])
+            image_data = (
+                "data:image/png;base64,"
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII="
+            )
+            conn = http.client.HTTPConnection("127.0.0.1", test_port, timeout=10)
+            conn.request(
+                "POST",
+                "/api/v1/studio/generate",
+                body=json.dumps({"prompt": "مشهد سينمائي تجريبي", "mode": "فيديو", "reference_image": image_data}),
+                headers={"Content-Type": "application/json"},
+            )
+            resp = conn.getresponse()
+            data = json.loads(resp.read().decode("utf-8"))
+            conn.close()
+            self.assertEqual(resp.status, 200)
+            self.assertTrue(data.get("ok"))
+            self.assertEqual(data.get("task_id"), "mock-video-task")
+            self.assertEqual(data.get("generation_mode"), "image_to_video")
+            self.assertEqual(seen.get("path"), "/v1/videos/generations")
+            self.assertEqual(seen["payload"].get("image"), image_data)
+            self.assertNotEqual(data.get("provider"), "ffmpeg-still-image-motion")
 
-        output_path = Path("public/generated") / data["video_url"].rsplit("/", 1)[-1]
-        output_path.unlink(missing_ok=True)
+            poll = http.client.HTTPConnection("127.0.0.1", test_port, timeout=10)
+            poll.request("GET", "/api/v1/tasks/mock-video-task")
+            poll_resp = poll.getresponse()
+            task = json.loads(poll_resp.read().decode("utf-8"))
+            poll.close()
+            self.assertEqual(poll_resp.status, 200)
+            self.assertEqual(task.get("status"), "completed")
+            self.assertEqual(task.get("video_url"), "https://cdn.example.test/fmstar.mp4")
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+            gateway.shutdown()
+            gateway.server_close()
 
     def test_index_has_studio_engine_and_preview_helper(self):
         with open("index.html", "r", encoding="utf-8") as f:
@@ -312,7 +381,7 @@ class FMStarStudioTests(unittest.TestCase):
             conn.request(
                 "POST",
                 "/api/v1/studio/generate",
-                body=json.dumps({"prompt": "اختبار", "mode": "فيديو", "tool": "فيديو"}),
+                body=json.dumps({"prompt": "اختبار", "mode": "studio", "tool": "studio"}),
                 headers={"Content-Type": "application/json"},
             )
             resp = conn.getresponse()
@@ -323,7 +392,7 @@ class FMStarStudioTests(unittest.TestCase):
             self.assertEqual(data.get("provider"), "omniroute")
             self.assertEqual(data.get("preview"), "معاينة حية من OmniRoute")
             self.assertEqual(seen_payloads[0].get("model"), "mock-omni")
-            self.assertIn("حزمة إنتاج فيديو", seen_payloads[0]["messages"][0]["content"])
+            self.assertIn("الفكرة: اختبار", seen_payloads[0]["messages"][1]["content"])
 
             # Verify the mobile/global-studio chat endpoint reaches the configured
             # provider bridge for every selectable agent, not only the v1 generator.
