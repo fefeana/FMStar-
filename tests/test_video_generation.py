@@ -8,7 +8,7 @@ class OmniRootVideoTests(unittest.TestCase):
     def test_image_to_video_uses_video_endpoint_and_idempotency(self):
         captured = {}
 
-        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None):
+        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation=None):
             captured.update(url=url, key=key, method=method, payload=payload, request_id=request_id)
             return {"id": "video-task-123", "status": "queued", "model": "runway/gen-3"}, {
                 "X-OmniRoute-Provider": "runway",
@@ -34,7 +34,7 @@ class OmniRootVideoTests(unittest.TestCase):
     def test_text_to_video_uses_video_endpoint_without_image(self):
         captured = {}
 
-        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None):
+        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation=None):
             captured.update(url=url, method=method, payload=payload, request_id=request_id)
             return {"id": "text-video-task-456", "status": "queued", "model": "runway/gen-3"}, {
                 "X-OmniRoute-Provider": "runway",
@@ -112,7 +112,7 @@ class OmniRootVideoTests(unittest.TestCase):
     def test_retrieve_video_task_uses_documented_task_route_and_extracts_url_alias(self):
         captured = {}
 
-        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None):
+        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation=None):
             captured["url"] = url
             return {
                 "taskId": "provider-task-654",
