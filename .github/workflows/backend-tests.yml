@@ -1,0 +1,32 @@
+name: FMStar backend tests
+
+on:
+  push:
+    branches: ["FMStar--v2"]
+    paths:
+      - "scripts/video_generation.py"
+      - "tests/**"
+      - ".github/workflows/backend-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fmstar-backend-tests
+  cancel-in-progress: true
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v5
+        with:
+          ref: FMStar--v2
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Run provider and video gateway tests
+        run: python -m unittest tests.test_provider_auth tests.test_video_generation -v
