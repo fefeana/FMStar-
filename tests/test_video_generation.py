@@ -51,6 +51,25 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertNotIn("image", captured["payload"])
         self.assertEqual(result["task_id"], "text-video-task-456")
 
+    def test_video_model_resolution_uses_dedicated_video_catalog(self):
+        captured = {}
+
+        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation=None):
+            captured["url"] = url
+            return {
+                "object": "list",
+                "data": [
+                    {"id": "google/gemini-2.5-flash", "owned_by": "google"},
+                    {"id": "runway/gen-3", "owned_by": "runway"},
+                ],
+            }, {}
+
+        with patch.object(video_generation, "_request", side_effect=fake_request):
+            model = video_generation._model_from_catalog("https://omni.example/v1", "secret")
+
+        self.assertEqual(captured["url"], "https://omni.example/v1/videos/generations")
+        self.assertEqual(model, "runway/gen-3")
+
     def test_catalog_prefers_seedance_then_veo_over_other_video_models(self):
         catalog = {
             "data": [
