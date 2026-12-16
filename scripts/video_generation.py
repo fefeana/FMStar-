@@ -70,49 +70,49 @@ def _catalog_text(value):
 
 
 def _model_from_catalog(api, key):
+    """Resolve only models advertised by OmniRoute's dedicated video catalog.
+
+    The general /models catalog includes chat and other modalities; selecting
+    from it can route a video request to an incompatible model. OmniRoute's
+    /videos/generations catalog is the authoritative list for this endpoint.
+    """
     configured = (os.getenv("OMNIROOT_VIDEO_MODEL") or os.getenv("OMNIROUTE_VIDEO_MODEL") or "").strip()
     if configured:
+        if "/" not in configured:
+            raise VideoGenerationError(
+                "invalid_video_model",
+                "OMNIROOT_VIDEO_MODEL must use OmniRoute's provider/model format.",
+                503,
+            )
         return configured
 
-    catalog, _ = _request(api + "/models", key, timeout=20, operation="video model catalog lookup")
+    catalog, _ = _request(
+        api + "/videos/generations",
+        key,
+        timeout=20,
+        operation="video model catalog lookup",
+    )
     rows = catalog.get("data") or catalog.get("models") or []
     candidates = []
     for row in rows:
         if not isinstance(row, dict):
             continue
         model_id = str(row.get("id") or row.get("name") or "").strip()
-        if not model_id:
-            continue
-        meta = row.get("metadata") or {}
-        signals = _catalog_text({
-            "type": row.get("type"),
-            "modality": row.get("modality"),
-            "modalities": row.get("modalities"),
-            "input_modalities": row.get("input_modalities") or row.get("inputModalities"),
-            "output_modalities": row.get("output_modalities") or row.get("outputModalities"),
-            "supported_endpoints": row.get("supportedEndpoints") or row.get("supported_endpoints"),
-            "supported_tasks": row.get("supported_tasks") or row.get("supportedTasks"),
-            "capabilities": row.get("capabilities"),
-            "metadata": meta,
-        })
-        model_name = model_id.lower()
-        video_capable = (
-            "video" in signals
-            or row.get("type") == "video"
-            or row.get("modality") == "video"
-            or any(token in model_name for token in ("seedance", "veo", "video-generation", "video_gen"))
-        )
-        if not video_capable:
+        # The direct video endpoint requires a provider-prefixed model id.
+        if not model_id or "/" not in model_id:
             continue
 
-        # Prefer dedicated video generators; let OmniRoute handle provider/quota
-        # fallback among the remaining advertised video-capable models.
+        model_name = model_id.lower()
+        # All entries come from the dedicated video catalog. Prefer modern
+        # general-purpose video generators without assuming chat models work.
         if "seedance" in model_name:
             priority = 100
         elif "veo" in model_name:
             priority = 90
-        elif "gemini" in model_name and any(token in model_name for token in ("omni", "video")):
+        elif "runway" in model_name:
             priority = 85
+        elif "kling" in model_name:
+            priority = 80
         else:
             priority = 50
         candidates.append((priority, model_id))
@@ -120,7 +120,11 @@ def _model_from_catalog(api, key):
     if candidates:
         candidates.sort(key=lambda item: (-item[0], item[1].lower()))
         return candidates[0][1]
-    raise VideoGenerationError("video_model_unavailable", "No video-capable model was advertised by OmniRoot. Enable a video provider in OmniRoot or set OMNIROOT_VIDEO_MODEL.", 503)
+    raise VideoGenerationError(
+        "video_model_unavailable",
+        "OmniRoute's dedicated video catalog returned no provider/model entries. Enable a video provider with valid credentials in OmniRoute, or set OMNIROOT_VIDEO_MODEL to an enabled provider/model id.",
+        503,
+    )
 
 
 def _extract_result(raw):
