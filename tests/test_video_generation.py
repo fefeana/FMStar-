@@ -80,7 +80,6 @@ class OmniRootVideoTests(unittest.TestCase):
                     {"name": "chat-only", "isActive": True, "models": ["openai/gpt-4.1"]},
                     {"name": "fmstar-video-auto", "isActive": True, "models": [
                         {"kind": "model", "providerId": "runway", "model": "gen-3"},
-                        {"kind": "model", "providerId": "kling", "model": "kling-v1.6-i2v"},
                     ]},
                 ]}, {}
             raise AssertionError("Unexpected discovery URL: " + url)
@@ -93,27 +92,44 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertIn("https://omni.example/api/combos?limit=100&offset=0", requested)
         self.assertIn("https://omni.example/v1/videos/generations", requested)
 
-    def test_video_route_falls_back_to_public_model_catalog_when_manage_scope_missing(self):
-        requested = []
-
+    def test_video_route_does_not_guess_when_manage_scope_is_missing(self):
         def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation=None):
-            requested.append(url)
             if url.endswith("/videos/generations"):
                 return {"data": [{"id": "runway/gen-3", "owned_by": "runway", "type": "video"}]}, {}
             if "/api/combos" in url:
                 raise video_generation.VideoGenerationError("upstream_rejected", "forbidden", 403)
-            if url.endswith("/models"):
+            raise AssertionError("The public catalog must not be used to guess Combo cost: " + url)
+
+        with patch.dict("os.environ", {}, clear=True):
+            with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
+                with patch.object(video_generation, "_request", side_effect=fake_request):
+                    with self.assertRaises(video_generation.VideoGenerationError) as ctx:
+                        video_generation._video_route_model()
+        self.assertEqual(ctx.exception.code, "no_video_route_available")
+
+    def test_video_route_rejects_multi_target_combo_to_avoid_duplicate_billing(self):
+        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation=None):
+            if url.endswith("/videos/generations"):
                 return {"data": [
-                    {"id": "chat-combo", "owned_by": "combo", "output_modalities": ["text"]},
-                    {"id": "video-combo", "owned_by": "combo", "output_modalities": ["video"]},
+                    {"id": "runway/gen-3", "owned_by": "runway", "type": "video"},
+                    {"id": "kling/kling-v1.6-i2v", "owned_by": "kling", "type": "video"},
+                ]}, {}
+            if "/api/combos" in url:
+                return {"combos": [
+                    {"name": "fmstar-video-auto", "isActive": True, "models": [
+                        {"kind": "model", "providerId": "runway", "model": "gen-3"},
+                        {"kind": "model", "providerId": "kling", "model": "kling-v1.6-i2v"},
+                    ]},
                 ]}, {}
             raise AssertionError("Unexpected discovery URL: " + url)
 
         with patch.dict("os.environ", {}, clear=True):
             with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
                 with patch.object(video_generation, "_request", side_effect=fake_request):
-                    self.assertEqual(video_generation._video_route_model(), "video-combo")
-        self.assertIn("https://omni.example/v1/models", requested)
+                    with self.assertRaises(video_generation.VideoGenerationError) as ctx:
+                        video_generation._video_route_model()
+        self.assertEqual(ctx.exception.code, "multi_target_video_combo_requires_review")
+        self.assertEqual(ctx.exception.http_status, 503)
 
     def test_video_route_rejects_chat_only_combos_and_missing_video_routes(self):
         def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation=None):
