@@ -6,6 +6,7 @@ FFmpeg still-image animation for generative video.
 """
 import json
 import os
+import re
 import time
 import uuid
 import urllib.error
@@ -60,12 +61,97 @@ def _request(url, key, method="GET", payload=None, timeout=25, request_id=None, 
         raise VideoGenerationError("upstream_timeout", "OmniRoot timed out during %s. The request was not retried to avoid duplicate generation." % operation, 504)
 
 
-def _video_route_model(api=None, key=None):
-    """Use an explicit route only when supplied; otherwise discover an active
-    video Combo from OmniRoute's own video catalog.
+def _gateway_root(api):
+    if api.endswith("/api/v1"):
+        return api[:-7]
+    if api.endswith("/v1"):
+        return api[:-3]
+    return api.rstrip("/")
 
-    FMStar never selects a provider/model. OmniRoute owns the Combo, provider
-    eligibility, quota checks, routing strategy, and fallback.
+
+def _video_catalog_entries(api, key):
+    catalog, _ = _request(
+        api + "/videos/generations",
+        key,
+        timeout=25,
+        operation="video model discovery",
+    )
+    entries = catalog.get("data", []) if isinstance(catalog, dict) else []
+    return [
+        entry for entry in entries
+        if isinstance(entry, dict)
+        and isinstance(entry.get("id"), str)
+        and entry.get("id").strip()
+        and entry.get("type") == "video"
+        and entry.get("owned_by") != "combo"
+    ]
+
+
+def _combo_model_target(entry):
+    if isinstance(entry, str):
+        return entry.strip(), None
+    if not isinstance(entry, dict):
+        return None, None
+
+    kind = entry.get("kind")
+    if kind == "combo-ref":
+        name = entry.get("comboName")
+        return (None, name.strip()) if isinstance(name, str) and name.strip() else (None, None)
+    if kind == "provider-wildcard":
+        provider = entry.get("providerId") or entry.get("provider")
+        pattern = entry.get("modelPattern") or "*"
+        if isinstance(provider, str) and provider.strip() and isinstance(pattern, str):
+            return provider.strip() + "/" + pattern.strip(), None
+        return None, None
+
+    model = entry.get("model")
+    provider = entry.get("providerId") or entry.get("provider")
+    if not isinstance(model, str) or not model.strip():
+        return None, None
+    model = model.strip()
+    if "/" not in model and isinstance(provider, str) and provider.strip():
+        model = provider.strip() + "/" + model
+    return model, None
+
+
+def _combo_has_video_target(combo, combos_by_name, video_ids, visiting=None):
+    visiting = set() if visiting is None else visiting
+    name = combo.get("name")
+    if isinstance(name, str):
+        if name in visiting:
+            return False
+        visiting.add(name)
+
+    targets = combo.get("models", [])
+    if not isinstance(targets, list):
+        return False
+
+    for entry in targets:
+        model_target, combo_ref = _combo_model_target(entry)
+        if combo_ref:
+            nested = combos_by_name.get(combo_ref)
+            if nested and _combo_has_video_target(nested, combos_by_name, video_ids, visiting.copy()):
+                return True
+            continue
+        if not model_target:
+            continue
+        if model_target in video_ids:
+            return True
+        if "*" in model_target:
+            pattern = "^" + re.escape(model_target).replace(r"\*", ".*") + "$"
+            try:
+                if any(re.match(pattern, candidate) for candidate in video_ids):
+                    return True
+            except re.error:
+                pass
+    return False
+
+
+def _video_route_model(api=None, key=None):
+    """Resolve an explicit video Combo or discover one from OmniRoute's real catalogs.
+
+    /v1/videos/generations lists provider models, not saved Combos. Saved Combos
+    live behind /api/combos and are dispatched by name by OmniRoute's video route.
     """
     configured = (
         os.getenv("OMNIROOT_VIDEO_COMBO")
@@ -80,32 +166,76 @@ def _video_route_model(api=None, key=None):
     if not api or not key:
         api, key = _config()
 
-    catalog, _ = _request(
-        api + "/videos/generations",
-        key,
-        timeout=25,
-        operation="video route discovery",
-    )
-    entries = catalog.get("data", []) if isinstance(catalog, dict) else []
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        model_id = entry.get("id")
-        if (
-            isinstance(model_id, str)
-            and model_id.strip()
-            and entry.get("owned_by") == "combo"
-            and entry.get("type") == "video"
-        ):
-            # The Combo name is resolved by OmniRoute; no provider is selected here.
-            return model_id.strip()
+    video_entries = _video_catalog_entries(api, key)
+    video_ids = set()
+    for entry in video_entries:
+        model_id = entry.get("id", "").strip()
+        owner = entry.get("owned_by")
+        video_ids.add(model_id)
+        if isinstance(owner, str) and owner.strip() and "/" not in model_id:
+            video_ids.add(owner.strip() + "/" + model_id)
+
+    # Management-scoped keys can read the saved Combo definitions. This is the
+    # authoritative way to match a Combo's targets to active video-capable models.
+    root = _gateway_root(api)
+    try:
+        combo_payload, _ = _request(
+            root + "/api/combos?limit=100&offset=0",
+            key,
+            timeout=20,
+            operation="video Combo discovery",
+        )
+        combos = combo_payload.get("combos", []) if isinstance(combo_payload, dict) else []
+        if isinstance(combos, list):
+            combos_by_name = {
+                combo.get("name"): combo
+                for combo in combos
+                if isinstance(combo, dict)
+                and isinstance(combo.get("name"), str)
+                and combo.get("name").strip()
+                and combo.get("isActive") is not False
+                and combo.get("isHidden") is not True
+            }
+            candidates = [
+                name for name, combo in combos_by_name.items()
+                if _combo_has_video_target(combo, combos_by_name, video_ids)
+            ]
+            if candidates:
+                candidates.sort(key=lambda name: (0 if "video" in name.lower() else 1, name.lower()))
+                return candidates[0]
+    except VideoGenerationError:
+        # A normal inference key may not have the management scope required by
+        # /api/combos. Fall back to the public OpenAI-compatible model catalog.
+        pass
+
+    try:
+        catalog, _ = _request(
+            api + "/models",
+            key,
+            timeout=25,
+            operation="video Combo catalog fallback",
+        )
+        entries = catalog.get("data", []) if isinstance(catalog, dict) else []
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("owned_by") != "combo":
+                continue
+            model_id = entry.get("id")
+            output_modalities = entry.get("output_modalities", [])
+            if (
+                isinstance(model_id, str)
+                and model_id.strip()
+                and isinstance(output_modalities, list)
+                and any(str(modality).lower() == "video" for modality in output_modalities)
+            ):
+                return model_id.strip()
+    except VideoGenerationError:
+        pass
 
     raise VideoGenerationError(
         "no_video_route_available",
-        "OmniRoot did not advertise an active video Combo. Check that at least one video Combo is enabled in OmniRoute.",
+        "No active OmniRoute video Combo was found. Create a Combo containing at least one available video model, or set OMNIROOT_VIDEO_COMBO to its exact name.",
         503,
     )
-
 
 def _extract_result(raw):
     """Normalize OmniRoute video task envelopes and common provider result shapes."""
@@ -189,8 +319,42 @@ def _extract_result(raw):
     return task_id, video_url, status, {"model": model, "error": error}
 
 
+def _submit_video_request(api, key, payload, request_id, model, operation, note):
+    raw, headers = _request(
+        api + "/videos/generations",
+        key,
+        method="POST",
+        payload=payload,
+        timeout=60,
+        request_id=request_id,
+        operation=operation,
+    )
+    _task_id, video_url, _status, data = _extract_result(raw)
+    # OmniRoute owns provider-side submit/poll/fallback and returns a completed
+    # OpenAI-style media result (data[0].url). It does not expose a generic
+    # /v1/videos/{task_id} polling API to FMStar.
+    if not video_url:
+        raise VideoGenerationError(
+            "video_result_missing",
+            "OmniRoute returned no completed video URL. The generation request was not retried; check the OmniRoute video provider/Combo result.",
+            502,
+        )
+    return {
+        "ok": True,
+        "provider": "omniroot",
+        "model": data.get("model") or model,
+        "task_id": None,
+        "status": "completed",
+        "video_url": video_url,
+        "request_id": headers.get("X-OmniRoute-Request-Id") or request_id,
+        "cost_usd": headers.get("X-OmniRoute-Response-Cost"),
+        "provider_name": headers.get("X-OmniRoute-Provider"),
+        "note": note,
+    }
+
+
 def submit_text_to_video(prompt, duration=5, aspect_ratio="9:16"):
-    """Generate a video directly from a text prompt; no source image is required."""
+    """Generate a completed video from a text prompt through OmniRoute."""
     api, key = _config()
     model = _video_route_model(api, key)
     request_id = str(uuid.uuid4())
@@ -200,28 +364,10 @@ def submit_text_to_video(prompt, duration=5, aspect_ratio="9:16"):
         "duration": max(3, min(int(duration), 10)),
         "aspect_ratio": aspect_ratio,
     }
-    raw, headers = _request(
-        api + "/videos/generations", key, method="POST",
-        payload=payload, timeout=60, request_id=request_id, operation="video submission"
+    return _submit_video_request(
+        api, key, payload, request_id, model, "video submission",
+        "اكتمل توليد الفيديو من الوصف عبر OmniRoot.",
     )
-    task_id, video_url, status, data = _extract_result(raw)
-    if not task_id and not video_url:
-        raise VideoGenerationError(
-            "invalid_upstream_response",
-            "OmniRoot accepted no identifiable text-to-video task and returned no video URL.", 502
-        )
-    return {
-        "ok": True,
-        "provider": "omniroot",
-        "model": data.get("model") or model,
-        "task_id": str(task_id) if task_id else None,
-        "status": status,
-        "video_url": video_url,
-        "request_id": headers.get("X-OmniRoute-Request-Id") or request_id,
-        "cost_usd": headers.get("X-OmniRoute-Response-Cost"),
-        "provider_name": headers.get("X-OmniRoute-Provider"),
-        "note": "تم إرسال وصف الفيديو مباشرة إلى OmniRoot لتوليده من النص." if not video_url else "اكتمل توليد الفيديو من الوصف عبر OmniRoot."
-    }
 
 
 def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16"):
@@ -233,45 +379,23 @@ def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16
     model = _video_route_model(api, key)
     request_id = str(uuid.uuid4())
     image_field = (os.getenv("OMNIROOT_VIDEO_IMAGE_FIELD") or "image").strip()
-    payload = {"model": model, "prompt": prompt, "duration": max(3, min(int(duration), 10)), "aspect_ratio": aspect_ratio}
-    payload[image_field] = image_data_url
-    raw, headers = _request(api + "/videos/generations", key, method="POST", payload=payload, timeout=60, request_id=request_id, operation="image-to-video submission")
-    task_id, video_url, status, data = _extract_result(raw)
-    if not task_id and not video_url:
-        raise VideoGenerationError("invalid_upstream_response", "OmniRoot accepted no identifiable video task and returned no video URL.", 502)
-    return {
-        "ok": True,
-        "provider": "omniroot",
-        "model": data.get("model") or model,
-        "task_id": str(task_id) if task_id else None,
-        "status": status,
-        "video_url": video_url,
-        "request_id": headers.get("X-OmniRoute-Request-Id") or request_id,
-        "cost_usd": headers.get("X-OmniRoute-Response-Cost"),
-        "provider_name": headers.get("X-OmniRoute-Provider"),
-        "note": "تم إرسال الصورة والوصف إلى OmniRoot لاختيار محرك فيديو مؤهل." if not video_url else "اكتمل توليد الفيديو عبر OmniRoot."
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "duration": max(3, min(int(duration), 10)),
+        "aspect_ratio": aspect_ratio,
     }
+    payload[image_field] = image_data_url
+    return _submit_video_request(
+        api, key, payload, request_id, model, "image-to-video submission",
+        "اكتمل توليد الفيديو من الصورة والوصف عبر OmniRoot.",
+    )
 
 
 def retrieve_video_task(task_id):
-    if not task_id or len(str(task_id)) > 200 or "/" in str(task_id):
-        raise VideoGenerationError("invalid_task_id", "Invalid video task identifier.", 400)
-    api, key = _config()
-    encoded = urllib.parse.quote(str(task_id), safe="")
-    try:
-        raw, headers = _request(api + "/videos/" + encoded, key, timeout=30, operation="video task polling")
-    except VideoGenerationError as exc:
-        if "HTTP 404" not in str(exc):
-            raise
-        raw, headers = _request(api + "/tasks/" + encoded, key, timeout=30, operation="video task polling fallback")
-    returned_id, video_url, status, data = _extract_result(raw)
-    return {
-        "ok": True,
-        "task_id": str(returned_id or task_id),
-        "status": status,
-        "video_url": video_url,
-        "model": data.get("model"),
-        "error": data.get("error"),
-        "cost_usd": headers.get("X-OmniRoute-Response-Cost"),
-        "provider": headers.get("X-OmniRoute-Provider") or "omniroot",
-    }
+    """Legacy compatibility guard: OmniRoute returns the completed video in POST."""
+    raise VideoGenerationError(
+        "video_task_polling_not_supported",
+        "OmniRoute returns completed video files in the generation response; generic task polling is not available on this route.",
+        410,
+    )
