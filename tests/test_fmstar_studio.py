@@ -198,6 +198,14 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertTrue(task_data.get("ok"))
         self.assertEqual(task_data["task"]["id"], data["task_id"])
 
+        conn3 = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn3.request("GET", "/api/v1/tasks/" + data["task_id"])
+        resp3 = conn3.getresponse()
+        task_by_id = json.loads(resp3.read().decode("utf-8"))
+        conn3.close()
+        self.assertEqual(resp3.status, 200)
+        self.assertEqual(task_by_id["task"]["id"], data["task_id"])
+
     def test_v1_text_to_video_returns_completed_mp4_without_fake_task_polling(self):
         import http.server
         import threading
