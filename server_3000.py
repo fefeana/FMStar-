@@ -1183,6 +1183,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             path_only = parsed.path
             query_params = urllib.parse.parse_qs(parsed.query)
 
+            # Task IDs are FMStar-local; OmniRoute returns completed video files in the POST response.
             if path_only.startswith("/api/v1/tasks/"):
                 task_id = urllib.parse.unquote(path_only.rsplit("/", 1)[-1])
                 with _FMSTAR_TASKS_LOCK:
