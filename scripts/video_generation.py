@@ -60,71 +60,29 @@ def _request(url, key, method="GET", payload=None, timeout=25, request_id=None, 
         raise VideoGenerationError("upstream_timeout", "OmniRoot timed out during %s. The request was not retried to avoid duplicate generation." % operation, 504)
 
 
-def _catalog_text(value):
-    """Flatten model metadata without assuming one OmniRoute catalog schema."""
-    if isinstance(value, dict):
-        return " ".join(_catalog_text(k) + " " + _catalog_text(v) for k, v in value.items())
-    if isinstance(value, (list, tuple, set)):
-        return " ".join(_catalog_text(item) for item in value)
-    return str(value or "").lower()
+def _video_route_model():
+    """Return the routing target configured in OmniRoute, never choose a provider locally.
 
-
-def _model_from_catalog(api, key):
-    """Resolve only models advertised by OmniRoute's dedicated video catalog.
-
-    The general /models catalog includes chat and other modalities; selecting
-    from it can route a video request to an incompatible model. OmniRoute's
-    /videos/generations catalog is the authoritative list for this endpoint.
+    A named OmniRoute Combo lets the gateway distribute video jobs across its
+    eligible provider/model targets and apply its configured fallback strategy.
+    A direct provider/model ID is also accepted for an explicitly pinned route.
     """
-    configured = (os.getenv("OMNIROOT_VIDEO_MODEL") or os.getenv("OMNIROUTE_VIDEO_MODEL") or "").strip()
-    if configured:
-        if "/" not in configured:
-            raise VideoGenerationError(
-                "invalid_video_model",
-                "OMNIROOT_VIDEO_MODEL must use OmniRoute's provider/model format.",
-                503,
-            )
-        return configured
-
-    catalog, _ = _request(
-        api + "/videos/generations",
-        key,
-        timeout=20,
-        operation="video model catalog lookup",
-    )
-    rows = catalog.get("data") or catalog.get("models") or []
-    candidates = []
-    for row in rows:
-        if not isinstance(row, dict):
-            continue
-        model_id = str(row.get("id") or row.get("name") or "").strip()
-        # The direct video endpoint requires a provider-prefixed model id.
-        if not model_id or "/" not in model_id:
-            continue
-
-        model_name = model_id.lower()
-        # All entries come from the dedicated video catalog. Prefer modern
-        # general-purpose video generators without assuming chat models work.
-        if "seedance" in model_name:
-            priority = 100
-        elif "veo" in model_name:
-            priority = 90
-        elif "runway" in model_name:
-            priority = 85
-        elif "kling" in model_name:
-            priority = 80
-        else:
-            priority = 50
-        candidates.append((priority, model_id))
-
-    if candidates:
-        candidates.sort(key=lambda item: (-item[0], item[1].lower()))
-        return candidates[0][1]
-    raise VideoGenerationError(
-        "video_model_unavailable",
-        "OmniRoute's dedicated video catalog returned no provider/model entries. Enable a video provider with valid credentials in OmniRoute, or set OMNIROOT_VIDEO_MODEL to an enabled provider/model id.",
-        503,
-    )
+    configured = (
+        os.getenv("OMNIROOT_VIDEO_COMBO")
+        or os.getenv("OMNIROUTE_VIDEO_COMBO")
+        or os.getenv("OMNIROOT_VIDEO_MODEL")
+        or os.getenv("OMNIROUTE_VIDEO_MODEL")
+        or ""
+    ).strip()
+    if not configured:
+        raise VideoGenerationError(
+            "video_route_not_configured",
+            "OmniRoot video routing is not configured. Set OMNIROOT_VIDEO_COMBO to the name of an enabled video Combo in OmniRoute (recommended), or OMNIROOT_VIDEO_MODEL to an explicit provider/model route.",
+            503,
+        )
+    # Combo IDs are intentionally allowed without a slash. OmniRoute resolves
+    # the alias and owns provider selection, quota checks, and fallback.
+    return configured
 
 
 def _extract_result(raw):
@@ -212,7 +170,7 @@ def _extract_result(raw):
 def submit_text_to_video(prompt, duration=5, aspect_ratio="9:16"):
     """Generate a video directly from a text prompt; no source image is required."""
     api, key = _config()
-    model = _model_from_catalog(api, key)
+    model = _video_route_model()
     request_id = str(uuid.uuid4())
     payload = {
         "model": model,
@@ -250,7 +208,7 @@ def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16
     if len(image_data_url) > 7 * 1024 * 1024:
         raise VideoGenerationError("image_too_large", "Reference image exceeds the supported upload size.", 413)
     api, key = _config()
-    model = _model_from_catalog(api, key)
+    model = _video_route_model()
     request_id = str(uuid.uuid4())
     image_field = (os.getenv("OMNIROOT_VIDEO_IMAGE_FIELD") or "image").strip()
     payload = {"model": model, "prompt": prompt, "duration": max(3, min(int(duration), 10)), "aspect_ratio": aspect_ratio}
