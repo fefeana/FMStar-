@@ -22,7 +22,7 @@ class OmniRootMusicTests(unittest.TestCase):
         captured = {}
         def fake_request(url, key, payload=None, timeout=180):
             captured.update(url=url, key=key, payload=payload, timeout=timeout)
-            if url.endswith("/music/generations"):
+            if payload is None:
                 return {"data": [{"id": "kie/suno-v4.0", "type": "music"}]}, {}
             return {"data": [{"b64_json": "QUJD", "format": "mp3"}]}, {"X-OmniRoute-Response-Cost": "0.02"}
 
