@@ -60,12 +60,12 @@ def _request(url, key, method="GET", payload=None, timeout=25, request_id=None, 
         raise VideoGenerationError("upstream_timeout", "OmniRoot timed out during %s. The request was not retried to avoid duplicate generation." % operation, 504)
 
 
-def _video_route_model():
-    """Return the routing target configured in OmniRoute, never choose a provider locally.
+def _video_route_model(api=None, key=None):
+    """Use an explicit route only when supplied; otherwise discover an active
+    video Combo from OmniRoute's own video catalog.
 
-    A named OmniRoute Combo lets the gateway distribute video jobs across its
-    eligible provider/model targets and apply its configured fallback strategy.
-    A direct provider/model ID is also accepted for an explicitly pinned route.
+    FMStar never selects a provider/model. OmniRoute owns the Combo, provider
+    eligibility, quota checks, routing strategy, and fallback.
     """
     configured = (
         os.getenv("OMNIROOT_VIDEO_COMBO")
@@ -74,15 +74,37 @@ def _video_route_model():
         or os.getenv("OMNIROUTE_VIDEO_MODEL")
         or ""
     ).strip()
-    if not configured:
-        raise VideoGenerationError(
-            "video_route_not_configured",
-            "OmniRoot video routing is not configured. Set OMNIROOT_VIDEO_COMBO to the name of an enabled video Combo in OmniRoute (recommended), or OMNIROOT_VIDEO_MODEL to an explicit provider/model route.",
-            503,
-        )
-    # Combo IDs are intentionally allowed without a slash. OmniRoute resolves
-    # the alias and owns provider selection, quota checks, and fallback.
-    return configured
+    if configured:
+        return configured
+
+    if not api or not key:
+        api, key = _config()
+
+    catalog, _ = _request(
+        api + "/videos/generations",
+        key,
+        timeout=25,
+        operation="video route discovery",
+    )
+    entries = catalog.get("data", []) if isinstance(catalog, dict) else []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        model_id = entry.get("id")
+        if (
+            isinstance(model_id, str)
+            and model_id.strip()
+            and entry.get("owned_by") == "combo"
+            and entry.get("type") == "video"
+        ):
+            # The Combo name is resolved by OmniRoute; no provider is selected here.
+            return model_id.strip()
+
+    raise VideoGenerationError(
+        "no_video_route_available",
+        "OmniRoot did not advertise an active video Combo. Check that at least one video Combo is enabled in OmniRoute.",
+        503,
+    )
 
 
 def _extract_result(raw):
