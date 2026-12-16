@@ -294,6 +294,37 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                 return exc.http_status, {"ok": False, "status": exc.code, "error": str(exc)}
             except Exception:
                 return 502, {"ok": False, "status": "image_gateway_error", "error": "تعذر إكمال توليد الصورة عبر OmniRoot."}
+        is_song = mode_key in ("أغنية", "song", "music")
+        if is_song:
+            try:
+                from scripts.music_generation import MusicGenerationError, submit_music
+                dialect = sanitize_text_input(str(body_data.get("dialect") or "العربية البيضاء"))[:120]
+                music_prompt = (
+                    "Create a complete original song with a memorable melody and musical arrangement. "
+                    "Use vocals and lyrics when requested by the user; otherwise create a polished instrumental. "
+                    "Language/dialect: " + dialect + ". Creative brief: " + prompt
+                )
+                music_result = submit_music(
+                    prompt=music_prompt,
+                    duration=body_data.get("duration", 30),
+                )
+                return 200, {
+                    "ok": True,
+                    "degraded": False,
+                    "artifact_type": "generated_music",
+                    "provider": music_result.get("provider"),
+                    "model": music_result.get("model"),
+                    "audio_url": music_result.get("audio_url"),
+                    "audio_data_url": music_result.get("audio_data_url"),
+                    "audio_format": music_result.get("audio_format"),
+                    "cost_usd": music_result.get("cost_usd"),
+                    "preview": music_result.get("preview", "اكتمل توليد الأغنية واللحن عبر OmniRoot."),
+                }
+            except MusicGenerationError as exc:
+                return exc.http_status, {"ok": False, "status": exc.code, "error": str(exc)}
+            except Exception:
+                return 502, {"ok": False, "status": "music_gateway_error", "error": "تعذر إكمال توليد الأغنية عبر OmniRoot."}
+
         is_video = mode_key in ("فيديو", "video", "film", "cinematic")
         if is_video:
             try:
