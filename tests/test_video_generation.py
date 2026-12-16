@@ -51,6 +51,21 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertNotIn("image", captured["payload"])
         self.assertEqual(result["task_id"], "text-video-task-456")
 
+    def test_catalog_prefers_seedance_then_veo_over_other_video_models(self):
+        catalog = {
+            "data": [
+                {"id": "google/gemini-2.5-flash", "capabilities": ["text", "chat"]},
+                {"id": "google/veo-3.1", "output_modalities": ["video"]},
+                {"id": "bytedance/seedance-2.5", "supported_tasks": ["text-to-video", "image-to-video"]},
+                {"id": "other/video-gen", "output_modalities": ["video"]},
+            ]
+        }
+        with patch.object(video_generation, "_request", return_value=(catalog, {})):
+            self.assertEqual(
+                video_generation._model_from_catalog("https://omni.example/v1", "secret"),
+                "bytedance/seedance-2.5",
+            )
+
     def test_no_fallback_to_text_or_ffmpeg_when_video_model_missing(self):
         with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
             with patch.object(video_generation, "_model_from_catalog", side_effect=video_generation.VideoGenerationError("video_model_unavailable", "no video model", 503)):
