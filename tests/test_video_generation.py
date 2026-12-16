@@ -16,7 +16,7 @@ class OmniRootVideoTests(unittest.TestCase):
             }
 
         with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
-            with patch.object(video_generation, "_model_from_catalog", return_value="runway/gen-3"):
+            with patch.object(video_generation, "_video_route_model", return_value="fmstar-video-auto"):
                 with patch.object(video_generation, "_request", side_effect=fake_request):
                     result = video_generation.submit_image_to_video(
                         "A cinematic sunrise", "data:image/png;base64,AAAA"
@@ -24,7 +24,7 @@ class OmniRootVideoTests(unittest.TestCase):
 
         self.assertEqual(captured["url"], "https://omni.example/v1/videos/generations")
         self.assertEqual(captured["method"], "POST")
-        self.assertEqual(captured["payload"]["model"], "runway/gen-3")
+        self.assertEqual(captured["payload"]["model"], "fmstar-video-auto")
         self.assertEqual(captured["payload"]["image"], "data:image/png;base64,AAAA")
         self.assertTrue(captured["request_id"])
         self.assertEqual(result["task_id"], "video-task-123")
@@ -41,7 +41,7 @@ class OmniRootVideoTests(unittest.TestCase):
             }
 
         with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
-            with patch.object(video_generation, "_model_from_catalog", return_value="runway/gen-3"):
+            with patch.object(video_generation, "_video_route_model", return_value="fmstar-video-auto"):
                 with patch.object(video_generation, "_request", side_effect=fake_request):
                     result = video_generation.submit_text_to_video("A tiny astronaut walking on Mars")
 
@@ -51,46 +51,26 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertNotIn("image", captured["payload"])
         self.assertEqual(result["task_id"], "text-video-task-456")
 
-    def test_video_model_resolution_uses_dedicated_video_catalog(self):
-        captured = {}
+    def test_video_route_uses_omniroot_combo_alias_without_local_provider_selection(self):
+        with patch.dict("os.environ", {"OMNIROOT_VIDEO_COMBO": "fmstar-video-auto"}, clear=True):
+            self.assertEqual(video_generation._video_route_model(), "fmstar-video-auto")
 
-        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation=None):
-            captured["url"] = url
-            return {
-                "object": "list",
-                "data": [
-                    {"id": "google/gemini-2.5-flash", "owned_by": "google"},
-                    {"id": "runway/gen-3", "owned_by": "runway"},
-                ],
-            }, {}
+    def test_video_route_accepts_explicit_provider_model_override(self):
+        with patch.dict("os.environ", {"OMNIROOT_VIDEO_MODEL": "runway/gen-3"}, clear=True):
+            self.assertEqual(video_generation._video_route_model(), "runway/gen-3")
 
-        with patch.object(video_generation, "_request", side_effect=fake_request):
-            model = video_generation._model_from_catalog("https://omni.example/v1", "secret")
-
-        self.assertEqual(captured["url"], "https://omni.example/v1/videos/generations")
-        self.assertEqual(model, "runway/gen-3")
-
-    def test_catalog_prefers_seedance_then_veo_over_other_video_models(self):
-        catalog = {
-            "data": [
-                {"id": "google/gemini-2.5-flash", "capabilities": ["text", "chat"]},
-                {"id": "google/veo-3.1", "output_modalities": ["video"]},
-                {"id": "bytedance/seedance-2.5", "supported_tasks": ["text-to-video", "image-to-video"]},
-                {"id": "other/video-gen", "output_modalities": ["video"]},
-            ]
-        }
-        with patch.object(video_generation, "_request", return_value=(catalog, {})):
-            self.assertEqual(
-                video_generation._model_from_catalog("https://omni.example/v1", "secret"),
-                "bytedance/seedance-2.5",
-            )
+    def test_video_route_fails_closed_when_no_omniroot_route_is_configured(self):
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(video_generation.VideoGenerationError) as ctx:
+                video_generation._video_route_model()
+        self.assertEqual(ctx.exception.code, "video_route_not_configured")
 
     def test_no_fallback_to_text_or_ffmpeg_when_video_model_missing(self):
         with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
-            with patch.object(video_generation, "_model_from_catalog", side_effect=video_generation.VideoGenerationError("video_model_unavailable", "no video model", 503)):
+            with patch.object(video_generation, "_video_route_model", side_effect=video_generation.VideoGenerationError("video_route_not_configured", "no route", 503)):
                 with self.assertRaises(video_generation.VideoGenerationError) as ctx:
                     video_generation.submit_image_to_video("prompt", "data:image/png;base64,AAAA")
-        self.assertEqual(ctx.exception.code, "video_model_unavailable")
+        self.assertEqual(ctx.exception.code, "video_route_not_configured")
 
 
     def test_extract_result_reads_nested_video_result_and_task_status(self):
