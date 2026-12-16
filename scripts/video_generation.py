@@ -147,6 +147,40 @@ def _combo_has_video_target(combo, combos_by_name, video_ids, visiting=None):
     return False
 
 
+def _combo_video_target_count(combo, combos_by_name, video_ids, visiting=None):
+    visiting = set() if visiting is None else visiting
+    name = combo.get("name")
+    if isinstance(name, str):
+        if name in visiting:
+            return 0
+        visiting.add(name)
+
+    targets = combo.get("models", [])
+    if not isinstance(targets, list):
+        return 0
+
+    count = 0
+    for entry in targets:
+        model_target, combo_ref = _combo_model_target(entry)
+        if combo_ref:
+            nested = combos_by_name.get(combo_ref)
+            if nested:
+                count += _combo_video_target_count(nested, combos_by_name, video_ids, visiting.copy())
+            continue
+        if not model_target:
+            continue
+        if model_target in video_ids:
+            count += 1
+            continue
+        if "*" in model_target:
+            pattern = "^" + re.escape(model_target).replace(r"\*", ".*") + "$"
+            try:
+                count += sum(1 for candidate in video_ids if re.match(pattern, candidate))
+            except re.error:
+                pass
+    return count
+
+
 def _video_route_model(api=None, key=None):
     """Resolve an explicit video Combo or discover one from OmniRoute's real catalogs.
 
@@ -196,44 +230,30 @@ def _video_route_model(api=None, key=None):
                 and combo.get("isActive") is not False
                 and combo.get("isHidden") is not True
             }
-            candidates = [
-                name for name, combo in combos_by_name.items()
-                if _combo_has_video_target(combo, combos_by_name, video_ids)
-            ]
-            if candidates:
-                candidates.sort(key=lambda name: (0 if "video" in name.lower() else 1, name.lower()))
-                return candidates[0]
-    except VideoGenerationError:
-        # A normal inference key may not have the management scope required by
-        # /api/combos. Fall back to the public OpenAI-compatible model catalog.
-        pass
-
-    try:
-        catalog, _ = _request(
-            api + "/models",
-            key,
-            timeout=25,
-            operation="video Combo catalog fallback",
-        )
-        entries = catalog.get("data", []) if isinstance(catalog, dict) else []
-        for entry in entries:
-            if not isinstance(entry, dict) or entry.get("owned_by") != "combo":
-                continue
-            model_id = entry.get("id")
-            output_modalities = entry.get("output_modalities", [])
-            if (
-                isinstance(model_id, str)
-                and model_id.strip()
-                and isinstance(output_modalities, list)
-                and any(str(modality).lower() == "video" for modality in output_modalities)
-            ):
-                return model_id.strip()
-    except VideoGenerationError:
-        pass
+            candidate_counts = {
+                name: _combo_video_target_count(combo, combos_by_name, video_ids)
+                for name, combo in combos_by_name.items()
+            }
+            # OmniRoute's video Combo executor fans out to every video-capable
+            # target concurrently. Auto-selecting a multi-target Combo could
+            # trigger multiple billable generations for one FMStar click.
+            single_target = [name for name, count in candidate_counts.items() if count == 1]
+            if single_target:
+                single_target.sort(key=lambda name: (0 if "video" in name.lower() else 1, name.lower()))
+                return single_target[0]
+            if any(count > 1 for count in candidate_counts.values()):
+                raise VideoGenerationError(
+                    "multi_target_video_combo_requires_review",
+                    "OmniRoute has multi-target video Combos, but it executes their targets concurrently. To avoid duplicate charges, configure OMNIROOT_VIDEO_COMBO only after reviewing the Combo's target count and cost.",
+                    503,
+                )
+    except VideoGenerationError as exc:
+        if exc.code == "multi_target_video_combo_requires_review":
+            raise
 
     raise VideoGenerationError(
         "no_video_route_available",
-        "No active OmniRoute video Combo was found. Create a Combo containing at least one available video model, or set OMNIROOT_VIDEO_COMBO to its exact name.",
+        "No safe single-target OmniRoute video Combo could be discovered. The server key needs manage scope to inspect Combos, or set OMNIROOT_VIDEO_COMBO to the exact name of a reviewed single-target video Combo.",
         503,
     )
 
