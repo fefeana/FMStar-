@@ -92,5 +92,42 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertEqual(status, "completed")
 
 
+    def test_extract_result_supports_omniroute_task_id_and_url_aliases(self):
+        raw = {
+            "id": "request-not-task",
+            "status": "ok",
+            "data": {
+                "taskId": "provider-task-321",
+                "status": "processing",
+                "result": {
+                    "urls": ["https://cdn.example.test/real-video.mp4"]
+                }
+            }
+        }
+        task_id, video_url, status, data = video_generation._extract_result(raw)
+        self.assertEqual(task_id, "provider-task-321")
+        self.assertEqual(video_url, "https://cdn.example.test/real-video.mp4")
+        self.assertEqual(status, "processing")
+
+    def test_retrieve_video_task_uses_documented_task_route_and_extracts_url_alias(self):
+        captured = {}
+
+        def fake_request(url, key, method="GET", payload=None, timeout=25, request_id=None):
+            captured["url"] = url
+            return {
+                "taskId": "provider-task-654",
+                "status": "completed",
+                "output": {"url": "https://cdn.example.test/final.mp4"}
+            }, {"X-OmniRoute-Provider": "runway"}
+
+        with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
+            with patch.object(video_generation, "_request", side_effect=fake_request):
+                result = video_generation.retrieve_video_task("provider-task-654")
+
+        self.assertEqual(captured["url"], "https://omni.example/v1/videos/provider-task-654")
+        self.assertEqual(result["video_url"], "https://cdn.example.test/final.mp4")
+        self.assertEqual(result["status"], "completed")
+
+
 if __name__ == "__main__":
     unittest.main()
