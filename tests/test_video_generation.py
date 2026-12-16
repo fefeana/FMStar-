@@ -59,18 +59,26 @@ class OmniRootVideoTests(unittest.TestCase):
         with patch.dict("os.environ", {"OMNIROOT_VIDEO_MODEL": "runway/gen-3"}, clear=True):
             self.assertEqual(video_generation._video_route_model(), "runway/gen-3")
 
-    def test_video_route_fails_closed_when_no_omniroot_route_is_configured(self):
+    def test_video_route_discovers_omniroot_video_combo_when_no_env_is_set(self):
         with patch.dict("os.environ", {}, clear=True):
-            with self.assertRaises(video_generation.VideoGenerationError) as ctx:
-                video_generation._video_route_model()
-        self.assertEqual(ctx.exception.code, "video_route_not_configured")
+            with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
+                with patch.object(video_generation, "_request", return_value=({
+                    "data": [
+                        {"id": "chat-only", "owned_by": "combo", "type": "chat"},
+                        {"id": "video-combo-default", "owned_by": "combo", "type": "video"},
+                        {"id": "runway/gen-3", "owned_by": "runway", "type": "video"},
+                    ]
+                }, {})) as request:
+                    self.assertEqual(video_generation._video_route_model(), "video-combo-default")
+        self.assertEqual(request.call_args.args[0], "https://omni.example/v1/videos/generations")
 
-    def test_no_fallback_to_text_or_ffmpeg_when_video_model_missing(self):
-        with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
-            with patch.object(video_generation, "_video_route_model", side_effect=video_generation.VideoGenerationError("video_route_not_configured", "no route", 503)):
-                with self.assertRaises(video_generation.VideoGenerationError) as ctx:
-                    video_generation.submit_image_to_video("prompt", "data:image/png;base64,AAAA")
-        self.assertEqual(ctx.exception.code, "video_route_not_configured")
+    def test_video_route_reports_missing_omniroot_video_combo_not_missing_env(self):
+        with patch.dict("os.environ", {}, clear=True):
+            with patch.object(video_generation, "_config", return_value=("https://omni.example/v1", "secret")):
+                with patch.object(video_generation, "_request", return_value=({"data": []}, {})):
+                    with self.assertRaises(video_generation.VideoGenerationError) as ctx:
+                        video_generation._video_route_model()
+        self.assertEqual(ctx.exception.code, "no_video_route_available")
 
 
     def test_extract_result_reads_nested_video_result_and_task_status(self):
