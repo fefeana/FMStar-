@@ -17,7 +17,7 @@ def _config():
     key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
     if not base or not key:
         raise ImageGenerationError("omniroot_not_configured", "OmniRoot image gateway is not configured.", 503)
-    return (base if base.endswith("/v1") else base + "/v1"), key
+    return (base if base.endswith(("/v1", "/api/v1")) else base + "/v1"), key
 
 
 def _request(url, key, payload=None):
