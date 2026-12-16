@@ -342,29 +342,24 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
                         duration=body_data.get("duration", 5),
                         aspect_ratio=body_data.get("aspect_ratio", "9:16"),
                     )
-                task_id = media_result.get("task_id") or str(uuid.uuid4())[:8]
-                task_entry = {
-                    "id": task_id,
-                    "status": media_result.get("status", "queued"),
-                    "created_at": time.time(),
-                    "agent": "omniroot",
-                    "mode": "video",
-                    "prompt": prompt,
-                    "result": media_result,
-                }
-                _store_task(task_id, task_entry)
+                if not media_result.get("video_url"):
+                    raise VideoGenerationError(
+                        "video_result_missing",
+                        "OmniRoot did not return a completed video URL.",
+                        502,
+                    )
                 return 200, {
                     "ok": True,
                     "degraded": False,
-                    "task_id": task_id,
-                    "status": media_result.get("status", "queued"),
+                    "status": "completed",
                     "provider": media_result.get("provider"),
                     "model": media_result.get("model"),
                     "video_url": media_result.get("video_url"),
                     "cost_usd": media_result.get("cost_usd"),
-                    "preview": media_result.get("note", "تم إرسال مهمة الفيديو إلى OmniRoot."),
+                    "request_id": media_result.get("request_id"),
+                    "preview": media_result.get("note", "اكتمل توليد الفيديو عبر OmniRoot."),
                     "generation_mode": "image_to_video" if reference_image else "text_to_video",
-                    "note": "إذا كانت المهمة قيد التنفيذ، يلزم الاستعلام عن task_id حتى يكتمل الملف."
+                    "note": "تم استلام رابط ملف الفيديو الحقيقي من OmniRoot."
                 }
             except VideoGenerationError as exc:
                 return exc.http_status, {"ok": False, "status": exc.code, "error": str(exc)}
