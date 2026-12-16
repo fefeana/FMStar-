@@ -19,8 +19,9 @@ class OmniRootMusicTests(unittest.TestCase):
             )
 
     def test_submit_music_posts_to_music_endpoint_and_returns_playable_audio(self):
-        captured = {}
+        captured = {"calls": []}
         def fake_request(url, key, payload=None, timeout=180):
+            captured["calls"].append({"url": url, "key": key, "payload": payload, "timeout": timeout})
             captured.update(url=url, key=key, payload=payload, timeout=timeout)
             if payload is None:
                 return {"data": [{"id": "kie/suno-v4.0", "type": "music"}]}, {}
@@ -30,6 +31,8 @@ class OmniRootMusicTests(unittest.TestCase):
             with patch.object(music_generation, "_request", side_effect=fake_request):
                 result = music_generation.submit_music("Arabic pop song with oud", duration=30)
 
+        self.assertEqual(captured["calls"][0]["url"], "https://omni.example/v1/models")
+        self.assertIsNone(captured["calls"][0]["payload"])
         self.assertEqual(captured["url"], "https://omni.example/v1/music/generations")
         self.assertEqual(captured["payload"]["model"], "kie/suno-v4.0")
         self.assertIn("Arabic pop song with oud", captured["payload"]["prompt"])
