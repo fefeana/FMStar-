@@ -199,8 +199,6 @@ def _extract_result(raw):
             elif isinstance(value, list):
                 queue.extend((item, depth + 1) for item in value if isinstance(item, dict))
 
-        if video_url:
-            break
 
     task_id = task_id or fallback_id
     status = status or fallback_status or ("completed" if video_url else "queued")
