@@ -124,36 +124,67 @@ def _model_from_catalog(api, key):
 
 
 def _extract_result(raw):
-    """Normalize common OmniRoute task/result envelopes without losing nested video URLs."""
+    """Normalize OmniRoute video task envelopes and common provider result shapes."""
     if not isinstance(raw, dict):
         raise VideoGenerationError("invalid_upstream_response", "OmniRoot returned an invalid video response.", 502)
 
-    containers = [raw]
+    queue = [(raw, 0)]
     seen = set()
     task_id = None
+    fallback_id = None
     video_url = None
     status = None
+    fallback_status = None
     model = None
+    error = None
+    lifecycle = {
+        "queued", "pending", "processing", "running", "in_progress",
+        "completed", "succeeded", "success", "failed", "error",
+        "cancelled", "canceled"
+    }
+    url_keys = ("video_url", "url", "output_url", "download_url")
 
-    # Walk only known response-envelope keys. This avoids treating arbitrary
-    # prompt/metadata strings as media URLs while supporting nested result/output.
-    while containers:
-        current = containers.pop(0)
+    while queue:
+        current, depth = queue.pop(0)
         if not isinstance(current, dict) or id(current) in seen:
             continue
         seen.add(id(current))
 
-        task_id = task_id or current.get("task_id") or current.get("id")
-        status = status or current.get("status") or current.get("task_status") or current.get("state")
-        model = model or current.get("model")
+        # Prefer explicit task identifiers over generic object IDs.
+        task_id = task_id or current.get("task_id") or current.get("taskId")
+        if not fallback_id:
+            fallback_id = current.get("id")
 
-        for key in ("video_url", "output_url", "download_url"):
+        current_status = current.get("status") or current.get("task_status") or current.get("state")
+        if current_status:
+            normalized = str(current_status).strip().lower()
+            if normalized in lifecycle:
+                status = normalized
+            elif fallback_status is None:
+                fallback_status = normalized
+
+        model = model or current.get("model")
+        error = error or current.get("error") or current.get("message")
+
+        for key in url_keys:
             value = current.get(key)
-            if isinstance(value, str) and value.strip():
+            if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
                 video_url = value.strip()
                 break
+            if isinstance(value, list):
+                for item in value:
+                    if isinstance(item, str) and item.strip().startswith(("https://", "http://")):
+                        video_url = item.strip()
+                        break
+                    if isinstance(item, dict):
+                        candidate = item.get("video_url") or item.get("url") or item.get("download_url")
+                        if isinstance(candidate, str) and candidate.strip().startswith(("https://", "http://")):
+                            video_url = candidate.strip()
+                            break
+                if video_url:
+                    break
 
-        # Some gateways return a URL string directly in output/result.
+        # Some gateways place a URL string directly in output/result.
         if not video_url:
             for key in ("output", "result"):
                 value = current.get(key)
@@ -161,18 +192,19 @@ def _extract_result(raw):
                     video_url = value.strip()
                     break
 
-        for key in ("data", "result", "output", "artifacts", "results", "videos"):
+        for key in ("data", "result", "output", "artifacts", "results", "videos", "urls"):
             value = current.get(key)
             if isinstance(value, dict):
-                containers.append(value)
+                queue.append((value, depth + 1))
             elif isinstance(value, list):
-                containers.extend(item for item in value if isinstance(item, dict))
+                queue.extend((item, depth + 1) for item in value if isinstance(item, dict))
 
         if video_url:
             break
 
-    status = str(status or ("completed" if video_url else "queued")).lower()
-    return task_id, video_url, status, {"model": model}
+    task_id = task_id or fallback_id
+    status = status or fallback_status or ("completed" if video_url else "queued")
+    return task_id, video_url, status, {"model": model, "error": error}
 
 
 def submit_text_to_video(prompt, duration=5, aspect_ratio="9:16"):
