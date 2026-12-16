@@ -142,7 +142,7 @@ def _extract_result(raw):
         "completed", "succeeded", "success", "failed", "error",
         "cancelled", "canceled"
     }
-    url_keys = ("video_url", "url", "output_url", "download_url")
+    url_keys = ("video_url", "url", "urls", "output_url", "download_url")
 
     while queue:
         current, depth = queue.pop(0)
