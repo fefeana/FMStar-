@@ -51,7 +51,7 @@ def _model_from_catalog(api, key):
     configured = (os.getenv("OMNIROOT_MUSIC_MODEL") or os.getenv("OMNIROUTE_MUSIC_MODEL") or "").strip()
     if configured:
         return configured
-    catalog, _ = _request(api + "/models", key, timeout=15)
+    catalog, _ = _request(api + "/music/generations", key, timeout=15)
     rows = catalog.get("data") or catalog.get("models") or []
     candidates = []
     for row in rows:
