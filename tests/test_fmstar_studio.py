@@ -198,7 +198,7 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertTrue(task_data.get("ok"))
         self.assertEqual(task_data["task"]["id"], data["task_id"])
 
-    def test_v1_text_to_video_submits_without_image_and_polls_result(self):
+    def test_v1_text_to_video_returns_completed_mp4_without_fake_task_polling(self):
         import http.server
         import threading
 
@@ -212,7 +212,10 @@ class FMStarStudioTests(unittest.TestCase):
                 seen["path"] = self.path
                 length = int(self.headers.get("Content-Length", 0))
                 seen["payload"] = json.loads(self.rfile.read(length).decode("utf-8"))
-                body = json.dumps({"id": "mock-video-task", "status": "queued", "model": "mock-video"}).encode("utf-8")
+                body = json.dumps({
+                    "created": 1797465600,
+                    "data": [{"url": "https://cdn.example.test/fmstar.mp4", "format": "mp4"}],
+                }).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -220,12 +223,9 @@ class FMStarStudioTests(unittest.TestCase):
                 self.wfile.write(body)
 
             def do_GET(self):
-                body = json.dumps({
-                    "id": "mock-video-task",
-                    "status": "completed",
-                    "video_url": "https://cdn.example.test/fmstar.mp4",
-                }).encode("utf-8")
-                self.send_response(200)
+                seen["unexpected_poll"] = self.path
+                body = b"{}"
+                self.send_response(404)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
@@ -276,20 +276,14 @@ class FMStarStudioTests(unittest.TestCase):
             conn.close()
             self.assertEqual(resp.status, 200)
             self.assertTrue(data.get("ok"))
-            self.assertEqual(data.get("task_id"), "mock-video-task")
+            self.assertEqual(data.get("status"), "completed")
+            self.assertNotIn("task_id", data)
+            self.assertEqual(data.get("video_url"), "https://cdn.example.test/fmstar.mp4")
             self.assertEqual(data.get("generation_mode"), "text_to_video")
             self.assertEqual(seen.get("path"), "/v1/videos/generations")
             self.assertNotIn("image", seen["payload"])
             self.assertNotEqual(data.get("provider"), "ffmpeg-still-image-motion")
-
-            poll = http.client.HTTPConnection("127.0.0.1", test_port, timeout=10)
-            poll.request("GET", "/api/v1/tasks/mock-video-task")
-            poll_resp = poll.getresponse()
-            task = json.loads(poll_resp.read().decode("utf-8"))
-            poll.close()
-            self.assertEqual(poll_resp.status, 200)
-            self.assertEqual(task.get("status"), "completed")
-            self.assertEqual(task.get("video_url"), "https://cdn.example.test/fmstar.mp4")
+            self.assertNotIn("unexpected_poll", seen)
         finally:
             proc.terminate()
             try:
