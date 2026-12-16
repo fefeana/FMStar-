@@ -124,19 +124,55 @@ def _model_from_catalog(api, key):
 
 
 def _extract_result(raw):
-    data = raw.get("data") if isinstance(raw.get("data"), dict) else raw
-    if isinstance(data, list):
-        data = data[0] if data else {}
-    if not isinstance(data, dict):
-        data = {}
-    task_id = data.get("task_id") or data.get("id") or raw.get("task_id") or raw.get("id")
-    video_url = data.get("video_url") or data.get("url") or data.get("output_url")
-    results = data.get("results") or raw.get("results") or []
-    if not video_url and results and isinstance(results[0], dict):
-        video_url = results[0].get("url") or results[0].get("video_url")
-    status = str(data.get("status") or raw.get("status") or ("completed" if video_url else "queued")).lower()
-    return task_id, video_url, status, data
+    """Normalize common OmniRoute task/result envelopes without losing nested video URLs."""
+    if not isinstance(raw, dict):
+        raise VideoGenerationError("invalid_upstream_response", "OmniRoot returned an invalid video response.", 502)
 
+    containers = [raw]
+    seen = set()
+    task_id = None
+    video_url = None
+    status = None
+    model = None
+
+    # Walk only known response-envelope keys. This avoids treating arbitrary
+    # prompt/metadata strings as media URLs while supporting nested result/output.
+    while containers:
+        current = containers.pop(0)
+        if not isinstance(current, dict) or id(current) in seen:
+            continue
+        seen.add(id(current))
+
+        task_id = task_id or current.get("task_id") or current.get("id")
+        status = status or current.get("status") or current.get("task_status") or current.get("state")
+        model = model or current.get("model")
+
+        for key in ("video_url", "output_url", "download_url"):
+            value = current.get(key)
+            if isinstance(value, str) and value.strip():
+                video_url = value.strip()
+                break
+
+        # Some gateways return a URL string directly in output/result.
+        if not video_url:
+            for key in ("output", "result"):
+                value = current.get(key)
+                if isinstance(value, str) and value.strip().startswith(("https://", "http://")):
+                    video_url = value.strip()
+                    break
+
+        for key in ("data", "result", "output", "artifacts", "results", "videos"):
+            value = current.get(key)
+            if isinstance(value, dict):
+                containers.append(value)
+            elif isinstance(value, list):
+                containers.extend(item for item in value if isinstance(item, dict))
+
+        if video_url:
+            break
+
+    status = str(status or ("completed" if video_url else "queued")).lower()
+    return task_id, video_url, status, {"model": model}
 
 
 def submit_text_to_video(prompt, duration=5, aspect_ratio="9:16"):
