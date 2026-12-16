@@ -74,5 +74,23 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, "video_model_unavailable")
 
 
+    def test_extract_result_reads_nested_video_result_and_task_status(self):
+        raw = {
+            "data": {
+                "task_id": "nested-task-789",
+                "status": "completed",
+                "result": {
+                    "output": {
+                        "video_url": "https://cdn.example.test/nested.mp4"
+                    }
+                }
+            }
+        }
+        task_id, video_url, status, data = video_generation._extract_result(raw)
+        self.assertEqual(task_id, "nested-task-789")
+        self.assertEqual(video_url, "https://cdn.example.test/nested.mp4")
+        self.assertEqual(status, "completed")
+
+
 if __name__ == "__main__":
     unittest.main()
