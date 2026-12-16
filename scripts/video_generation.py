@@ -34,7 +34,7 @@ def _config():
     return api, key
 
 
-def _request(url, key, method="GET", payload=None, timeout=25, request_id=None):
+def _request(url, key, method="GET", payload=None, timeout=25, request_id=None, operation="request"):
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Authorization": "Bearer " + key, "Accept": "application/json"}
     if data is not None:
@@ -57,7 +57,7 @@ def _request(url, key, method="GET", payload=None, timeout=25, request_id=None):
         raise VideoGenerationError("upstream_error", "OmniRoot video request failed (HTTP %s)." % exc.code, 502)
     except (TimeoutError, OSError) as exc:
         # Submission timeout is ambiguous: do not submit again and risk duplicate billing.
-        raise VideoGenerationError("upstream_timeout", "OmniRoot did not confirm the submission. The request was not retried to avoid duplicate generation.", 504)
+        raise VideoGenerationError("upstream_timeout", "OmniRoot timed out during %s. The request was not retried to avoid duplicate generation." % operation, 504)
 
 
 def _catalog_text(value):
@@ -74,7 +74,7 @@ def _model_from_catalog(api, key):
     if configured:
         return configured
 
-    catalog, _ = _request(api + "/models", key, timeout=12)
+    catalog, _ = _request(api + "/models", key, timeout=20, operation="video model catalog lookup")
     rows = catalog.get("data") or catalog.get("models") or []
     candidates = []
     for row in rows:
@@ -218,7 +218,7 @@ def submit_text_to_video(prompt, duration=5, aspect_ratio="9:16"):
     }
     raw, headers = _request(
         api + "/videos/generations", key, method="POST",
-        payload=payload, timeout=25, request_id=request_id
+        payload=payload, timeout=60, request_id=request_id, operation="video submission"
     )
     task_id, video_url, status, data = _extract_result(raw)
     if not task_id and not video_url:
@@ -251,7 +251,7 @@ def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16
     image_field = (os.getenv("OMNIROOT_VIDEO_IMAGE_FIELD") or "image").strip()
     payload = {"model": model, "prompt": prompt, "duration": max(3, min(int(duration), 10)), "aspect_ratio": aspect_ratio}
     payload[image_field] = image_data_url
-    raw, headers = _request(api + "/videos/generations", key, method="POST", payload=payload, timeout=25, request_id=request_id)
+    raw, headers = _request(api + "/videos/generations", key, method="POST", payload=payload, timeout=60, request_id=request_id, operation="image-to-video submission")
     task_id, video_url, status, data = _extract_result(raw)
     if not task_id and not video_url:
         raise VideoGenerationError("invalid_upstream_response", "OmniRoot accepted no identifiable video task and returned no video URL.", 502)
@@ -275,11 +275,11 @@ def retrieve_video_task(task_id):
     api, key = _config()
     encoded = urllib.parse.quote(str(task_id), safe="")
     try:
-        raw, headers = _request(api + "/videos/" + encoded, key, timeout=20)
+        raw, headers = _request(api + "/videos/" + encoded, key, timeout=30, operation="video task polling")
     except VideoGenerationError as exc:
         if "HTTP 404" not in str(exc):
             raise
-        raw, headers = _request(api + "/tasks/" + encoded, key, timeout=20)
+        raw, headers = _request(api + "/tasks/" + encoded, key, timeout=30, operation="video task polling fallback")
     returned_id, video_url, status, data = _extract_result(raw)
     return {
         "ok": True,
