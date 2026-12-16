@@ -478,7 +478,7 @@
             referenceImageInput.addEventListener('change', () => {
                 const file = referenceImageInput.files && referenceImageInput.files[0];
                 if (!file) return;
-                if (!/^image\\/(jpeg|png|webp)$/i.test(file.type) || file.size > 5 * 1024 * 1024) {
+                if (!/^image\/(jpeg|png|webp)$/i.test(file.type) || file.size > 5 * 1024 * 1024) {
                     alert('اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 5 ميغابايت.');
                     clearReferenceImage();
                     return;
