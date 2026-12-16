@@ -114,39 +114,6 @@ def _combo_model_target(entry):
     return model, None
 
 
-def _combo_has_video_target(combo, combos_by_name, video_ids, visiting=None):
-    visiting = set() if visiting is None else visiting
-    name = combo.get("name")
-    if isinstance(name, str):
-        if name in visiting:
-            return False
-        visiting.add(name)
-
-    targets = combo.get("models", [])
-    if not isinstance(targets, list):
-        return False
-
-    for entry in targets:
-        model_target, combo_ref = _combo_model_target(entry)
-        if combo_ref:
-            nested = combos_by_name.get(combo_ref)
-            if nested and _combo_has_video_target(nested, combos_by_name, video_ids, visiting.copy()):
-                return True
-            continue
-        if not model_target:
-            continue
-        if model_target in video_ids:
-            return True
-        if "*" in model_target:
-            pattern = "^" + re.escape(model_target).replace(r"\*", ".*") + "$"
-            try:
-                if any(re.match(pattern, candidate) for candidate in video_ids):
-                    return True
-            except re.error:
-                pass
-    return False
-
-
 def _combo_video_target_count(combo, combos_by_name, video_ids, visiting=None):
     visiting = set() if visiting is None else visiting
     name = combo.get("name")
