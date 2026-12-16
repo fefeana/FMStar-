@@ -192,7 +192,7 @@ def _extract_result(raw):
 def submit_text_to_video(prompt, duration=5, aspect_ratio="9:16"):
     """Generate a video directly from a text prompt; no source image is required."""
     api, key = _config()
-    model = _video_route_model()
+    model = _video_route_model(api, key)
     request_id = str(uuid.uuid4())
     payload = {
         "model": model,
@@ -230,7 +230,7 @@ def submit_image_to_video(prompt, image_data_url, duration=5, aspect_ratio="9:16
     if len(image_data_url) > 7 * 1024 * 1024:
         raise VideoGenerationError("image_too_large", "Reference image exceeds the supported upload size.", 413)
     api, key = _config()
-    model = _video_route_model()
+    model = _video_route_model(api, key)
     request_id = str(uuid.uuid4())
     image_field = (os.getenv("OMNIROOT_VIDEO_IMAGE_FIELD") or "image").strip()
     payload = {"model": model, "prompt": prompt, "duration": max(3, min(int(duration), 10)), "aspect_ratio": aspect_ratio}
