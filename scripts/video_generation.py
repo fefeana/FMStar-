@@ -60,24 +60,67 @@ def _request(url, key, method="GET", payload=None, timeout=25, request_id=None):
         raise VideoGenerationError("upstream_timeout", "OmniRoot did not confirm the submission. The request was not retried to avoid duplicate generation.", 504)
 
 
+def _catalog_text(value):
+    """Flatten model metadata without assuming one OmniRoute catalog schema."""
+    if isinstance(value, dict):
+        return " ".join(_catalog_text(k) + " " + _catalog_text(v) for k, v in value.items())
+    if isinstance(value, (list, tuple, set)):
+        return " ".join(_catalog_text(item) for item in value)
+    return str(value or "").lower()
+
+
 def _model_from_catalog(api, key):
     configured = (os.getenv("OMNIROOT_VIDEO_MODEL") or os.getenv("OMNIROUTE_VIDEO_MODEL") or "").strip()
     if configured:
         return configured
+
     catalog, _ = _request(api + "/models", key, timeout=12)
     rows = catalog.get("data") or catalog.get("models") or []
+    candidates = []
     for row in rows:
         if not isinstance(row, dict):
             continue
         model_id = str(row.get("id") or row.get("name") or "").strip()
+        if not model_id:
+            continue
         meta = row.get("metadata") or {}
-        endpoints = row.get("supportedEndpoints") or row.get("supported_endpoints") or meta.get("supportedEndpoints") or []
-        modalities = row.get("output_modalities") or row.get("outputModalities") or meta.get("output_modalities") or []
-        caps = row.get("capabilities") or meta.get("capabilities") or []
-        text = " ".join(str(x) for x in (endpoints if isinstance(endpoints, list) else [endpoints]) + (modalities if isinstance(modalities, list) else [modalities]) + (caps if isinstance(caps, list) else [caps])).lower()
-        if model_id and ("video" in text or row.get("type") == "video" or row.get("modality") == "video"):
-            return model_id
-    raise VideoGenerationError("video_model_unavailable", "No video-capable model was advertised by OmniRoot. Check that a text-to-video-capable provider is enabled in OmniRoot.", 503)
+        signals = _catalog_text({
+            "type": row.get("type"),
+            "modality": row.get("modality"),
+            "modalities": row.get("modalities"),
+            "input_modalities": row.get("input_modalities") or row.get("inputModalities"),
+            "output_modalities": row.get("output_modalities") or row.get("outputModalities"),
+            "supported_endpoints": row.get("supportedEndpoints") or row.get("supported_endpoints"),
+            "supported_tasks": row.get("supported_tasks") or row.get("supportedTasks"),
+            "capabilities": row.get("capabilities"),
+            "metadata": meta,
+        })
+        model_name = model_id.lower()
+        video_capable = (
+            "video" in signals
+            or row.get("type") == "video"
+            or row.get("modality") == "video"
+            or any(token in model_name for token in ("seedance", "veo", "video-generation", "video_gen"))
+        )
+        if not video_capable:
+            continue
+
+        # Prefer dedicated video generators; let OmniRoute handle provider/quota
+        # fallback among the remaining advertised video-capable models.
+        if "seedance" in model_name:
+            priority = 100
+        elif "veo" in model_name:
+            priority = 90
+        elif "gemini" in model_name and any(token in model_name for token in ("omni", "video")):
+            priority = 85
+        else:
+            priority = 50
+        candidates.append((priority, model_id))
+
+    if candidates:
+        candidates.sort(key=lambda item: (-item[0], item[1].lower()))
+        return candidates[0][1]
+    raise VideoGenerationError("video_model_unavailable", "No video-capable model was advertised by OmniRoot. Enable a video provider in OmniRoot or set OMNIROOT_VIDEO_MODEL.", 503)
 
 
 def _extract_result(raw):
