@@ -460,6 +460,83 @@ class FMStarStudioTests(unittest.TestCase):
                 am.MEMORY_FILES.clear()
                 am.MEMORY_FILES.update(orig_files)
 
+    def test_deployment_security_and_audio_generate(self):
+        import tempfile
+
+        for path in ("render.yaml", "Dockerfile", "Procfile"):
+            with open(path, "r", encoding="utf-8") as f:
+                content = f.read()
+            self.assertIn("server_3000.py", content)
+            self.assertIn("python3", content)
+
+        with open("Dockerfile", "r", encoding="utf-8") as f:
+            self.assertIn("python:3.11", f.read())
+
+        with open("backend/fmstar_cloud.py", "r", encoding="utf-8") as f:
+            cloud_src = f.read()
+        self.assertNotIn("fmstar_studio_secure", cloud_src)
+        self.assertIn("secrets.compare_digest", cloud_src)
+        self.assertNotIn('allow_origins=["*"]', cloud_src)
+
+        with open("index.html", "r", encoding="utf-8") as f:
+            idx_html = f.read()
+        self.assertIn("window.API_BASE_URL", idx_html)
+        self.assertIn("studio-audio-bridge.js", idx_html)
+        self.assertIn("fmstar-live-audio-btn", idx_html)
+
+        with open("agent_chat.html", "r", encoding="utf-8") as f:
+            chat_html = f.read()
+        self.assertIn("window.fmstarApiUrl", chat_html)
+
+        # Verify empty text returns 400
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request(
+            "POST",
+            "/api/v1/audio/generate",
+            body=json.dumps({"text": "   "}),
+            headers={"Content-Type": "application/json"},
+        )
+        bad_resp = conn.getresponse()
+        bad_resp.read()
+        conn.close()
+        self.assertEqual(bad_resp.status, 400)
+
+        # Verify song_engine writes into FMSTAR_PUBLIC_DIR rather than root /public
+        import song_engine
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prev_dir = os.environ.get("FMSTAR_PUBLIC_DIR")
+            os.environ["FMSTAR_PUBLIC_DIR"] = tmpdir
+            try:
+                fname = song_engine.generate_song_music("تجربة لحن FMStar")
+                self.assertTrue(os.path.isfile(os.path.join(tmpdir, fname)))
+            finally:
+                if prev_dir is None:
+                    os.environ.pop("FMSTAR_PUBLIC_DIR", None)
+                else:
+                    os.environ["FMSTAR_PUBLIC_DIR"] = prev_dir
+
+        # Verify valid /api/v1/audio/generate returns 200 with audio_url and clean up generated file
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        conn.request(
+            "POST",
+            "/api/v1/audio/generate",
+            body=json.dumps({"text": "نبضة صوتية من استوديو FMStar", "voice": "warm_baritone"}),
+            headers={"Content-Type": "application/json", "Origin": "https://fefeana.github.io"},
+        )
+        ok_resp = conn.getresponse()
+        ok_body = ok_resp.read()
+        conn.close()
+        self.assertEqual(ok_resp.status, 200)
+        ok_json = json.loads(ok_body.decode("utf-8"))
+        self.assertTrue(ok_json.get("ok"))
+        audio_url = ok_json.get("audio_url", "")
+        self.assertTrue(audio_url.startswith("/public/"))
+        gen_name = os.path.basename(audio_url)
+        if gen_name.startswith("song_"):
+            gen_path = os.path.join("public", gen_name)
+            if os.path.isfile(gen_path):
+                os.remove(gen_path)
+
 
 if __name__ == "__main__":
     unittest.main()

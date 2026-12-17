@@ -83,6 +83,19 @@
   </div>
 
   <script>
+    (function() {
+      const saved = (window.localStorage && localStorage.getItem("FMSTAR_API_BASE_URL")) || "";
+      const host = window.location.hostname || "";
+      const isLocalOrSameHost = ["localhost", "127.0.0.1", "fmstar-ai-studio.onrender.com"].includes(host);
+      const base = window.FMSTAR_API_BASE_URL || window.API_BASE_URL || saved || (isLocalOrSameHost ? "" : "https://fmstar-ai-studio.onrender.com");
+      window.FMSTAR_API_BASE_URL = base;
+      window.API_BASE_URL = base;
+      window.fmstarApiUrl = function(endpointPath) {
+        const clean = endpointPath.startsWith("/") ? endpointPath : "/" + endpointPath;
+        return (window.FMSTAR_API_BASE_URL || "").replace(/\/+$/, "") + clean;
+      };
+    })();
+
     let activeCliAgent = "gemini";
 
     function selectCliAgent(agentId) {
@@ -100,7 +113,7 @@
       if (!prompt) { out.textContent = "اكتبي أمراً أولاً."; return; }
       out.textContent = "جاري التنفيذ والتوقيع الكمومي...";
       try {
-        const res = await fetch("/api/agent/chat", {
+        const res = await fetch(window.fmstarApiUrl("/api/agent/chat"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ actor, agent: activeCliAgent, prompt })

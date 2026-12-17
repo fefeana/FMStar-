@@ -14,7 +14,7 @@ try:
 except ImportError:
     requests = None
 
-ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "YOUR_ELEVENLABS_API_KEY")
+ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
 
 DIALECT_PROFILES: Dict[str, Dict[str, Any]] = {
     # --- اللهجات العربية والإقليمية ---

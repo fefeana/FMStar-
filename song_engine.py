@@ -9,8 +9,9 @@ def generate_song_music(text: str) -> str:
     timestamp = int(time.time())
     filename = f"song_{timestamp}.mp3"
     
-    os.makedirs("/public", exist_ok=True)
-    audio_path = os.path.join("/public", filename)
+    public_dir = os.path.abspath(os.getenv("FMSTAR_PUBLIC_DIR", "public"))
+    os.makedirs(public_dir, exist_ok=True)
+    audio_path = os.path.join(public_dir, filename)
     
     with open(audio_path, "wb") as f:
         f.write(b"ID3\x03\x00\x00\x00\x00\x00\x00")

@@ -10,23 +10,37 @@ import uvicorn # ضفنا مكتبة uvicorn عشان التشغيل
 app = FastAPI(title="FMStar Cloud Agent Server", version="2.0.0")
 app.add_middleware(GZipMiddleware, minimum_size=500)
 
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "ALLOWED_ORIGINS",
+        os.getenv("ALLOWED_ORIGIN", "https://fefeana.github.io,https://fmstar-ai-studio.onrender.com"),
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# 🛡️ المفتاح الماستر
+# 🛡️ المفتاح الماستر (يُقرأ حصراً من متغير البيئة SECRET_KEY بدون قيمة افتراضية ثابتة)
 API_KEY_NAME = "X-FMStar-Key"
 api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=True)
-MASTER_SECRET_KEY = os.getenv("SECRET_KEY", "fmstar_studio_secure_2026_xY7!zA")
 
-def get_master_key(api_key_header: str = Security(api_key_header)):
-    if api_key_header == MASTER_SECRET_KEY:
-        return api_key_header
-    raise HTTPException(status_code=403, detail="Invalid Master Key")
+def get_master_key(supplied_key: str = Security(api_key_header)):
+    expected_key = (os.getenv("SECRET_KEY") or "").strip()
+    if not expected_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Missing environment key: SECRET_KEY",
+        )
+    if secrets.compare_digest((supplied_key or "").strip(), expected_key):
+        return supplied_key
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid Master Key")
 
 class AgentTaskRequest(BaseModel):
     prompt: str

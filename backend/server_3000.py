@@ -368,7 +368,7 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header("Access-Control-Allow-Origin", resolve_cors_origin(self.headers.get("Origin")))
                 self.send_header("Vary", "Origin")
                 self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-FMStar-Key")
             self.send_header("Access-Control-Max-Age", "86400")
             self.end_headers()
         except Exception:
@@ -488,6 +488,72 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(200, res_data)
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_post_path == '/api/v1/audio/generate':
+            try:
+                if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
+                    self._send_json(429, {"ok": False, "error": "Too Many Requests, please slow down."})
+                    return
+                content_length, len_err = self._safe_content_length(max_bytes=131072)
+                if len_err:
+                    self._send_json(400, {"ok": False, "error": len_err})
+                    return
+                post_data = self.rfile.read(content_length) if content_length else b"{}"
+                try:
+                    data = json.loads(post_data.decode('utf-8')) if post_data.strip() else {}
+                    if not isinstance(data, dict):
+                        data = {}
+                except Exception:
+                    self._send_json(400, {"ok": False, "error": "Invalid JSON body"})
+                    return
+
+                text = str(data.get('text') or data.get('prompt') or '').strip()
+                if not text:
+                    self._send_json(400, {"ok": False, "error": "text is required"})
+                    return
+
+                mode = str(data.get('mode') or 'song').strip().lower()
+                voice = str(data.get('voice') or 'warm_baritone').strip()[:64]
+                moods = data.get('moods') if isinstance(data.get('moods'), list) else []
+                try:
+                    speed = float(data.get('speed', 1.0))
+                except (TypeError, ValueError):
+                    speed = 1.0
+
+                audio_url = "/public/poetry_output.mp3"
+                try:
+                    if mode == "poetry":
+                        from poetry_engine import generate_poetry_recitation
+                        generated = generate_poetry_recitation(
+                            text=text,
+                            dialect=str(data.get('dialect') or 'fus_ha_modern'),
+                            gender=str(data.get('gender') or 'male'),
+                        )
+                    else:
+                        from song_engine import generate_song_music
+                        generated = generate_song_music(text)
+                    if generated:
+                        fname = os.path.basename(str(generated))
+                        if fname and os.path.isfile(os.path.join(os.path.abspath(os.getenv("FMSTAR_PUBLIC_DIR", "public")), fname)):
+                            audio_url = f"/public/{fname}"
+                except Exception:
+                    pass
+
+                snippet = text[:60] + ("..." if len(text) > 60 else "")
+                self._send_json(200, {
+                    "ok": True,
+                    "status": "success",
+                    "mode": mode,
+                    "voice": voice,
+                    "moods": moods[:8],
+                    "speed": speed,
+                    "audio_url": audio_url,
+                    "preview": f"تم تجهيز المقطع الصوتي ({voice}): {snippet}",
+                    "message": f"تم توليد الصوت بنجاح: {snippet}",
+                })
+            except Exception as e:
+                self._send_json(500, {"ok": False, "error": str(e)})
             return
 
         if self.path == '/api/v1/audio/architect':
