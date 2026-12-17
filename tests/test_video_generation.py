@@ -181,12 +181,16 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertEqual(status, "completed")
 
     def test_upstream_401_reports_exact_stage_without_leaking_credentials(self):
-        class FakeHTTPError(Exception):
-            code = 401
-            def read(self, size=-1):
-                return b'{"error":{"code":"AUTH_001","message":"Authentication required"}}'
+        import io
+        upstream_error = video_generation.urllib.error.HTTPError(
+            "https://omni.example/v1/videos/generations?token=never-show-this",
+            401,
+            "Unauthorized",
+            {},
+            io.BytesIO(b'{"error":{"code":"AUTH_001","message":"Authentication required"}}'),
+        )
 
-        with patch.object(video_generation.urllib.request, "urlopen", side_effect=FakeHTTPError()):
+        with patch.object(video_generation.urllib.request, "urlopen", side_effect=upstream_error):
             with self.assertRaises(video_generation.VideoGenerationError) as ctx:
                 video_generation._request(
                     "https://omni.example/v1/videos/generations?token=never-show-this",
