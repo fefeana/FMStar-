@@ -1,4 +1,4 @@
-FROM python:3.10-slim
+FROM python:3.11-slim
 
 WORKDIR /app
 
@@ -10,4 +10,4 @@ COPY . .
 ENV PORT=3000
 EXPOSE 3000
 
-CMD ["python", "server_3000.py"]
+CMD ["python3", "server_3000.py"]

@@ -64,7 +64,7 @@ def main():
     parser = argparse.ArgumentParser(description="Star FM AI Studio - Music & Poetry Generator")
     parser.add_argument("--image_path", type=str, default="./1000120219_2.webp", help="Path to input cover image")
     parser.add_argument("--generate_with_text", type=str, default="ليلة من صنعك... ألحان قصيدة ليلي", help="Input text or lyric concept")
-    parser.add_argument("--api_key", type=str, default=os.environ.get("GEMINI_API_KEY", "YOUR_GEMINI_API_KEY"), help="Google Gemini API Key")
+    parser.add_argument("--api_key", type=str, default=os.environ.get("GEMINI_API_KEY", ""), help="Google Gemini API Key")
     parser.add_argument("--output_file", type=str, default=None, help="Optional output text file path")
 
     args = parser.parse_args()
