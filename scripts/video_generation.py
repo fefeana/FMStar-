@@ -71,8 +71,8 @@ def _request(url, key, method="GET", payload=None, timeout=25, request_id=None, 
                  if isinstance(value, str) and value.strip()),
                 "",
             )[:180]
-            safe_detail = re.sub(r"(?i)(bearer\\s+)[^\\s,;]+", r"\\1[REDACTED]", safe_detail)
-            safe_detail = re.sub(r"(?i)(api[_ -]?key[\\\"' :=]+)[^\\s,;\\\"']+", r"\\1[REDACTED]", safe_detail)
+            safe_detail = re.sub(r"(?i)(bearer\s+)[^\s,;]+", r"\1[REDACTED]", safe_detail)
+            safe_detail = re.sub(r"(?i)(api[_ -]?key[\\\"' :=]+)[^\s,;\\\"']+", r"\1[REDACTED]", safe_detail)
         except (ValueError, TypeError):
             safe_detail = ""
         diagnostic = "%s %s (operation=%s, HTTP %s)" % (
