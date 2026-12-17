@@ -180,6 +180,28 @@ class OmniRootVideoTests(unittest.TestCase):
         self.assertEqual(video_url, "https://cdn.example.test/nested.mp4")
         self.assertEqual(status, "completed")
 
+    def test_upstream_401_reports_exact_stage_without_leaking_credentials(self):
+        class FakeHTTPError(Exception):
+            code = 401
+            def read(self, size=-1):
+                return b'{"error":{"code":"AUTH_001","message":"Authentication required"}}'
+
+        with patch.object(video_generation.urllib.request, "urlopen", side_effect=FakeHTTPError()):
+            with self.assertRaises(video_generation.VideoGenerationError) as ctx:
+                video_generation._request(
+                    "https://omni.example/v1/videos/generations?token=never-show-this",
+                    "secret-key",
+                    method="GET",
+                    operation="video model discovery",
+                )
+        self.assertEqual(ctx.exception.code, "upstream_rejected")
+        self.assertEqual(ctx.exception.http_status, 401)
+        self.assertIn("GET /v1/videos/generations", str(ctx.exception))
+        self.assertIn("operation=video model discovery", str(ctx.exception))
+        self.assertIn("AUTH_001", str(ctx.exception))
+        self.assertNotIn("secret-key", str(ctx.exception))
+        self.assertNotIn("never-show-this", str(ctx.exception))
+
     def test_legacy_task_polling_route_is_explicitly_disabled(self):
         with self.assertRaises(video_generation.VideoGenerationError) as ctx:
             video_generation.retrieve_video_task("provider-task-654")
