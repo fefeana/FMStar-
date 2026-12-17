@@ -17,6 +17,7 @@ import re
 import secrets
 import sys
 import gzip
+import hmac
 
 try:
     _FILE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1182,6 +1183,93 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             parsed = urllib.parse.urlparse(self.path)
             path_only = parsed.path
             query_params = urllib.parse.parse_qs(parsed.query)
+
+            # Private, read-only OmniRoute auth diagnostic. Never returns credentials or upstream body.
+            if path_only == "/internal/diagnostics/omniroute-auth":
+                if not check_rate_limit("omni-auth-diagnostic:" + self._get_client_ip(), limit=5, window_seconds=60):
+                    self._send_json(429, {"ok": False, "status": "rate_limited"}, strict_security=True)
+                    return
+                expected_token = (os.getenv("FMSTAR_DIAGNOSTICS_TOKEN") or os.getenv("SECRET_KEY") or "").strip()
+                supplied_token = (self.headers.get("X-FMStar-Key") or "").strip()
+                auth_header = (self.headers.get("Authorization") or "").strip()
+                if not supplied_token and auth_header.lower().startswith("bearer "):
+                    supplied_token = auth_header[7:].strip()
+                if not expected_token:
+                    self._send_json(503, {"ok": False, "status": "diagnostics_auth_not_configured"}, strict_security=True)
+                    return
+                if not supplied_token or not hmac.compare_digest(supplied_token, expected_token):
+                    self._send_json(401, {"ok": False, "status": "diagnostics_unauthorized"}, strict_security=True)
+                    return
+
+                base = (os.getenv("OMNIROOT_BASE_URL") or os.getenv("OMNIROUTE_BASE_URL") or "").strip().rstrip("/")
+                omni_key = (os.getenv("OMNIROOT_API_KEY") or os.getenv("OMNIROUTE_API_KEY") or "").strip()
+                if not base or not omni_key:
+                    self._send_json(200, {
+                        "ok": False, "authenticated": False,
+                        "status": "omniroute_not_configured",
+                        "base_url_configured": bool(base),
+                        "api_key_configured": bool(omni_key)
+                    }, strict_security=True)
+                    return
+
+                parsed_base = urllib.parse.urlsplit(base)
+                if (parsed_base.scheme != "https" or parsed_base.hostname != "omniroute-1fuz.onrender.com"
+                        or parsed_base.username or parsed_base.password or parsed_base.query
+                        or parsed_base.fragment or parsed_base.port not in (None, 443)):
+                    self._send_json(200, {
+                        "ok": False, "authenticated": False,
+                        "status": "omniroute_base_url_rejected",
+                        "base_url_configured": True,
+                        "api_key_configured": True
+                    }, strict_security=True)
+                    return
+
+                api_base = base if parsed_base.path.rstrip("/").endswith(("/v1", "/api/v1")) else base + "/v1"
+                if parsed_base.path.rstrip("/").endswith("/api/v1"):
+                    api_base = base
+                elif parsed_base.path.rstrip("/").endswith("/v1"):
+                    api_base = base
+                endpoint = api_base.rstrip("/") + "/videos/generations"
+                req = urllib.request.Request(
+                    endpoint,
+                    headers={
+                        "Accept": "application/json",
+                        "Authorization": "Bearer " + omni_key,
+                        "User-Agent": "FMStar-Auth-Diagnostic/1.0"
+                    },
+                    method="GET"
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=15) as upstream:
+                        raw = json.loads(upstream.read(2 * 1024 * 1024).decode("utf-8", errors="replace") or "{}")
+                        items = raw.get("data", []) if isinstance(raw, dict) else []
+                        if not isinstance(items, list):
+                            items = []
+                        video_count = sum(
+                            1 for item in items
+                            if isinstance(item, dict) and item.get("type") == "video"
+                        )
+                        self._send_json(200, {
+                            "ok": upstream.status == 200,
+                            "authenticated": upstream.status == 200,
+                            "status": "authenticated" if upstream.status == 200 else "upstream_unexpected_status",
+                            "upstream_status": int(upstream.status),
+                            "video_model_count": video_count
+                        }, strict_security=True)
+                except urllib.error.HTTPError as exc:
+                    self._send_json(200, {
+                        "ok": False,
+                        "authenticated": False,
+                        "status": "upstream_http_error",
+                        "upstream_status": int(exc.code)
+                    }, strict_security=True)
+                except Exception:
+                    self._send_json(200, {
+                        "ok": False,
+                        "authenticated": False,
+                        "status": "upstream_unavailable"
+                    }, strict_security=True)
+                return
 
             # Task IDs are FMStar-local; OmniRoute returns completed video files in the POST response.
             if path_only.startswith("/api/v1/tasks/"):
