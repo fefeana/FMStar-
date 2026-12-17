@@ -51,11 +51,48 @@ def _request(url, key, method="GET", payload=None, timeout=25, request_id=None, 
             return parsed, dict(response.headers.items())
     except urllib.error.HTTPError as exc:
         detail = exc.read(2048).decode("utf-8", errors="replace")
+        parsed_url = urllib.parse.urlsplit(url)
+        safe_path = parsed_url.path or "/"
+        # Only expose a short upstream error code/message; never echo headers,
+        # request payloads, URLs with query strings, or credentials.
+        safe_detail = ""
+        try:
+            body = json.loads(detail) if detail else {}
+            error = body.get("error", {}) if isinstance(body, dict) else {}
+            candidates = []
+            if isinstance(error, dict):
+                candidates.extend([error.get("code"), error.get("message")])
+            elif isinstance(error, str):
+                candidates.append(error)
+            if isinstance(body, dict):
+                candidates.extend([body.get("code"), body.get("message"), body.get("detail")])
+            safe_detail = next(
+                (str(value).strip() for value in candidates
+                 if isinstance(value, str) and value.strip()),
+                "",
+            )[:180]
+            safe_detail = re.sub(r"(?i)(bearer\\s+)[^\\s,;]+", r"\\1[REDACTED]", safe_detail)
+            safe_detail = re.sub(r"(?i)(api[_ -]?key[\\\"' :=]+)[^\\s,;\\\"']+", r"\\1[REDACTED]", safe_detail)
+        except (ValueError, TypeError):
+            safe_detail = ""
+        diagnostic = "%s %s (operation=%s, HTTP %s)" % (
+            method, safe_path, operation, exc.code
+        )
+        if safe_detail:
+            diagnostic += ": " + safe_detail
         # Do not retry quota/validation errors blindly: OmniRoute is responsible
         # for selecting/falling back to eligible providers.
         if exc.code in (400, 401, 403, 404, 409, 422, 429):
-            raise VideoGenerationError("upstream_rejected", "OmniRoot rejected the video request (HTTP %s)." % exc.code, exc.code)
-        raise VideoGenerationError("upstream_error", "OmniRoot video request failed (HTTP %s)." % exc.code, 502)
+            raise VideoGenerationError(
+                "upstream_rejected",
+                "OmniRoot rejected the request at %s." % diagnostic,
+                exc.code,
+            )
+        raise VideoGenerationError(
+            "upstream_error",
+            "OmniRoot request failed at %s." % diagnostic,
+            502,
+        )
     except (TimeoutError, OSError) as exc:
         # Submission timeout is ambiguous: do not submit again and risk duplicate billing.
         raise VideoGenerationError("upstream_timeout", "OmniRoot timed out during %s. The request was not retried to avoid duplicate generation." % operation, 504)
