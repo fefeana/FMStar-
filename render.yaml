@@ -23,6 +23,8 @@ services:
         sync: false
       - key: OMNIROOT_MODEL
         value: "gemini-2.5-flash"
+      - key: OMNIROOT_VIDEO_COMBO
+        sync: false
       - key: OMNIROOT_VIDEO_MODEL
         sync: false
       - key: OMNIROOT_VIDEO_IMAGE_FIELD
