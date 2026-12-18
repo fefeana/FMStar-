@@ -186,14 +186,18 @@ def _combo_video_target_count(combo, combos_by_name, video_ids, visiting=None):
 
 
 def _video_route_model(api=None, key=None):
-    """Resolve an explicit video Combo or discover one from OmniRoute's real catalogs.
+    """Return the configured OmniRoute Combo name without model discovery.
 
-    /v1/videos/generations lists provider models, not saved Combos. Saved Combos
-    live behind /api/combos and are dispatched by name by OmniRoute's video route.
+    FMStar is only the video gateway. OmniRoute owns Combo expansion, provider
+    selection, quota checks, and fallback. Calling the video-model catalog here
+    is unnecessary and can stall before the actual request; it also incorrectly
+    narrows a multi-target Combo to one provider. Pass the Combo name through
+    unchanged so OmniRoute can execute its saved strategy.
     """
     configured = (
         os.getenv("OMNIROOT_VIDEO_COMBO")
         or os.getenv("OMNIROUTE_VIDEO_COMBO")
+        # Backward compatibility: older deployments stored the Combo name here.
         or os.getenv("OMNIROOT_VIDEO_MODEL")
         or os.getenv("OMNIROUTE_VIDEO_MODEL")
         or ""
@@ -201,63 +205,9 @@ def _video_route_model(api=None, key=None):
     if configured:
         return configured
 
-    if not api or not key:
-        api, key = _config()
-
-    video_entries = _video_catalog_entries(api, key)
-    video_ids = set()
-    for entry in video_entries:
-        model_id = entry.get("id", "").strip()
-        owner = entry.get("owned_by")
-        video_ids.add(model_id)
-        if isinstance(owner, str) and owner.strip() and "/" not in model_id:
-            video_ids.add(owner.strip() + "/" + model_id)
-
-    # Management-scoped keys can read the saved Combo definitions. This is the
-    # authoritative way to match a Combo's targets to active video-capable models.
-    root = _gateway_root(api)
-    try:
-        combo_payload, _ = _request(
-            root + "/api/combos?limit=100&offset=0",
-            key,
-            timeout=20,
-            operation="video Combo discovery",
-        )
-        combos = combo_payload.get("combos", []) if isinstance(combo_payload, dict) else []
-        if isinstance(combos, list):
-            combos_by_name = {
-                combo.get("name"): combo
-                for combo in combos
-                if isinstance(combo, dict)
-                and isinstance(combo.get("name"), str)
-                and combo.get("name").strip()
-                and combo.get("isActive") is not False
-                and combo.get("isHidden") is not True
-            }
-            candidate_counts = {
-                name: _combo_video_target_count(combo, combos_by_name, video_ids)
-                for name, combo in combos_by_name.items()
-            }
-            # OmniRoute's video Combo executor fans out to every video-capable
-            # target concurrently. Auto-selecting a multi-target Combo could
-            # trigger multiple billable generations for one FMStar click.
-            single_target = [name for name, count in candidate_counts.items() if count == 1]
-            if single_target:
-                single_target.sort(key=lambda name: (0 if "video" in name.lower() else 1, name.lower()))
-                return single_target[0]
-            if any(count > 1 for count in candidate_counts.values()):
-                raise VideoGenerationError(
-                    "multi_target_video_combo_requires_review",
-                    "OmniRoute has multi-target video Combos, but it executes their targets concurrently. To avoid duplicate charges, configure OMNIROOT_VIDEO_COMBO only after reviewing the Combo's target count and cost.",
-                    503,
-                )
-    except VideoGenerationError as exc:
-        if exc.code == "multi_target_video_combo_requires_review":
-            raise
-
     raise VideoGenerationError(
-        "no_video_route_available",
-        "No safe single-target OmniRoute video Combo could be discovered. The server key needs manage scope to inspect Combos, or set OMNIROOT_VIDEO_COMBO to the exact name of a reviewed single-target video Combo.",
+        "video_combo_not_configured",
+        "The video request did not reach OmniRoot: set OMNIROOT_VIDEO_COMBO on the FMStar service to the exact saved video Combo name. FMStar will not scan provider catalogs or guess a model.",
         503,
     )
 
