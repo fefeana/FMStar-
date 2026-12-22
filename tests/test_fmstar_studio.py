@@ -206,7 +206,7 @@ class FMStarStudioTests(unittest.TestCase):
         self.assertEqual(resp3.status, 200)
         self.assertEqual(task_by_id["task"]["id"], data["task_id"])
 
-    def test_v1_text_to_video_returns_completed_mp4_without_fake_task_polling(self):
+    def test_v1_text_to_video_runs_async_and_returns_completed_mp4(self):
         import http.server
         import threading
 
@@ -273,25 +273,62 @@ class FMStarStudioTests(unittest.TestCase):
             self.assertTrue(ready)
 
             conn = http.client.HTTPConnection("127.0.0.1", test_port, timeout=10)
+            request_headers = {
+                "Content-Type": "application/json",
+                "Idempotency-Key": "fmstar-video-test-001",
+            }
+            request_body = json.dumps({"prompt": "مشهد سينمائي تجريبي", "mode": "فيديو"})
             conn.request(
                 "POST",
                 "/api/v1/studio/generate",
-                body=json.dumps({"prompt": "مشهد سينمائي تجريبي", "mode": "فيديو"}),
-                headers={"Content-Type": "application/json"},
+                body=request_body,
+                headers=request_headers,
             )
             resp = conn.getresponse()
             data = json.loads(resp.read().decode("utf-8"))
             conn.close()
-            self.assertEqual(resp.status, 200)
+            self.assertEqual(resp.status, 202)
             self.assertTrue(data.get("ok"))
-            self.assertEqual(data.get("status"), "completed")
-            self.assertNotIn("task_id", data)
-            self.assertEqual(data.get("video_url"), "https://cdn.example.test/fmstar.mp4")
-            self.assertEqual(data.get("generation_mode"), "text_to_video")
+            self.assertEqual(data.get("status"), "queued")
+            self.assertTrue(data.get("task_id"))
+
+            task_data = None
+            for _ in range(40):
+                time.sleep(0.1)
+                poll_conn = http.client.HTTPConnection("127.0.0.1", test_port, timeout=5)
+                poll_conn.request("GET", "/api/v1/tasks/" + data["task_id"])
+                poll_resp = poll_conn.getresponse()
+                task_data = json.loads(poll_resp.read().decode("utf-8"))
+                poll_conn.close()
+                if task_data.get("status") in ("completed", "failed"):
+                    break
+
+            self.assertEqual(poll_resp.status, 200)
+            self.assertEqual(task_data.get("status"), "completed")
+            self.assertEqual(task_data.get("video_url"), "https://cdn.example.test/fmstar.mp4")
+            self.assertEqual(task_data["task"]["id"], data["task_id"])
+            self.assertEqual(task_data.get("generation_mode"), "text_to_video")
             self.assertEqual(seen.get("path"), "/v1/videos/generations")
             self.assertNotIn("image", seen["payload"])
-            self.assertNotEqual(data.get("provider"), "ffmpeg-still-image-motion")
+            self.assertNotEqual(task_data.get("provider"), "ffmpeg-still-image-motion")
             self.assertNotIn("unexpected_poll", seen)
+
+            # Repeating the same client key must return the original job and
+            # must not issue a second billable provider POST.
+            replay_conn = http.client.HTTPConnection("127.0.0.1", test_port, timeout=5)
+            replay_conn.request(
+                "POST",
+                "/api/v1/studio/generate",
+                body=request_body,
+                headers=request_headers,
+            )
+            replay_resp = replay_conn.getresponse()
+            replay_data = json.loads(replay_resp.read().decode("utf-8"))
+            replay_conn.close()
+            self.assertEqual(replay_resp.status, 202)
+            self.assertTrue(replay_data.get("idempotent_replay"))
+            self.assertEqual(replay_data.get("task_id"), data["task_id"])
+            self.assertEqual(seen.get("path"), "/v1/videos/generations")
         finally:
             proc.terminate()
             try:
