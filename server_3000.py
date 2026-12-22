@@ -18,6 +18,7 @@ import secrets
 import sys
 import gzip
 import hmac
+from concurrent.futures import ThreadPoolExecutor
 
 try:
     _FILE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -117,6 +118,71 @@ def _store_task(task_id: str, task_data: dict):
         while len(FMSTAR_TASKS) > _MAX_STORED_TASKS:
             oldest_key = next(iter(FMSTAR_TASKS))
             FMSTAR_TASKS.pop(oldest_key, None)
+
+
+# Video generation runs off the request thread so browser/proxy timeouts do not
+# interrupt long provider jobs. The free Render service has no durable database
+# configured, so task state is process-local and explicitly not restart-durable.
+_VIDEO_JOB_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="fmstar-video")
+_VIDEO_IDEMPOTENCY = {}
+
+
+def _run_video_generation_job(task_id, prompt, reference_image, duration, aspect_ratio):
+    try:
+        from scripts.video_generation import VideoGenerationError, submit_image_to_video, submit_text_to_video
+        if reference_image:
+            media_result = submit_image_to_video(
+                prompt=prompt,
+                image_data_url=reference_image,
+                duration=duration,
+                aspect_ratio=aspect_ratio,
+            )
+        else:
+            media_result = submit_text_to_video(
+                prompt=prompt,
+                duration=duration,
+                aspect_ratio=aspect_ratio,
+            )
+        video_url = media_result.get("video_url")
+        if not isinstance(video_url, str) or not video_url.startswith(("https://", "http://")):
+            raise VideoGenerationError(
+                "video_result_missing",
+                "OmniRoot did not return a valid completed video URL.",
+                502,
+            )
+        with _FMSTAR_TASKS_LOCK:
+            task = FMSTAR_TASKS.get(task_id)
+            if task is not None:
+                task.update({
+                    "status": "completed",
+                    "updated_at": time.time(),
+                    "video_url": video_url,
+                    "provider": media_result.get("provider"),
+                    "model": media_result.get("model"),
+                    "cost_usd": media_result.get("cost_usd"),
+                    "request_id": media_result.get("request_id"),
+                    "generation_mode": "image_to_video" if reference_image else "text_to_video",
+                })
+    except VideoGenerationError as exc:
+        with _FMSTAR_TASKS_LOCK:
+            task = FMSTAR_TASKS.get(task_id)
+            if task is not None:
+                task.update({
+                    "status": "failed",
+                    "updated_at": time.time(),
+                    "error": str(exc),
+                    "error_code": exc.code,
+                })
+    except Exception:
+        with _FMSTAR_TASKS_LOCK:
+            task = FMSTAR_TASKS.get(task_id)
+            if task is not None:
+                task.update({
+                    "status": "failed",
+                    "updated_at": time.time(),
+                    "error": "تعذر إكمال توليد الفيديو عبر OmniRoot. راجع سجل الخادم دون إعادة إرسال الطلب تلقائياً.",
+                    "error_code": "video_job_failed",
+                })
 
 def _build_omniroute_candidates(base_url: str):
     cleaned = (base_url or "").strip().rstrip(" \t\r\n.,;").rstrip("/")
@@ -328,44 +394,80 @@ def handle_fmstar_v1_post(handler, parsed_path, body_data):
 
         is_video = mode_key in ("فيديو", "video", "film", "cinematic")
         if is_video:
-            try:
-                from scripts.video_generation import VideoGenerationError, submit_image_to_video, submit_text_to_video
-                if reference_image:
-                    media_result = submit_image_to_video(
-                        prompt=prompt,
-                        image_data_url=reference_image,
-                        duration=body_data.get("duration", 5),
-                        aspect_ratio=body_data.get("aspect_ratio", "9:16"),
-                    )
-                else:
-                    media_result = submit_text_to_video(
-                        prompt=prompt,
-                        duration=body_data.get("duration", 5),
-                        aspect_ratio=body_data.get("aspect_ratio", "9:16"),
-                    )
-                if not media_result.get("video_url"):
-                    raise VideoGenerationError(
-                        "video_result_missing",
-                        "OmniRoot did not return a completed video URL.",
-                        502,
-                    )
-                return 200, {
-                    "ok": True,
-                    "degraded": False,
-                    "status": "completed",
-                    "provider": media_result.get("provider"),
-                    "model": media_result.get("model"),
-                    "video_url": media_result.get("video_url"),
-                    "cost_usd": media_result.get("cost_usd"),
-                    "request_id": media_result.get("request_id"),
-                    "preview": media_result.get("note", "اكتمل توليد الفيديو عبر OmniRoot."),
+            # The client may send an idempotency key. Replays return the same
+            # task and never start a second billable provider request.
+            idempotency_key = str(
+                handler.headers.get("Idempotency-Key")
+                or body_data.get("request_id")
+                or ""
+            ).strip()
+            if idempotency_key and (
+                len(idempotency_key) > 128
+                or not re.fullmatch(r"[A-Za-z0-9._:-]+", idempotency_key)
+            ):
+                return 400, {"ok": False, "status": "invalid_idempotency_key", "error": "Invalid Idempotency-Key format."}
+
+            with _FMSTAR_TASKS_LOCK:
+                existing_id = _VIDEO_IDEMPOTENCY.get(idempotency_key) if idempotency_key else None
+                existing_task = FMSTAR_TASKS.get(existing_id) if existing_id else None
+                if existing_task is not None:
+                    replay = dict(existing_task)
+                    return 202, {
+                        "ok": True,
+                        "task_id": replay["id"],
+                        "status": replay["status"],
+                        "video_url": replay.get("video_url"),
+                        "error": replay.get("error"),
+                        "idempotent_replay": True,
+                    }
+
+                task_id = str(uuid.uuid4())
+                task_entry = {
+                    "id": task_id,
+                    "status": "queued",
+                    "created_at": time.time(),
+                    "updated_at": time.time(),
                     "generation_mode": "image_to_video" if reference_image else "text_to_video",
-                    "note": "تم استلام رابط ملف الفيديو الحقيقي من OmniRoot."
                 }
-            except VideoGenerationError as exc:
-                return exc.http_status, {"ok": False, "status": exc.code, "error": str(exc)}
+                FMSTAR_TASKS[task_id] = task_entry
+                while len(FMSTAR_TASKS) > _MAX_STORED_TASKS:
+                    oldest_key = next(iter(FMSTAR_TASKS))
+                    FMSTAR_TASKS.pop(oldest_key, None)
+                    for old_key, old_task_id in list(_VIDEO_IDEMPOTENCY.items()):
+                        if old_task_id == oldest_key:
+                            _VIDEO_IDEMPOTENCY.pop(old_key, None)
+                if idempotency_key:
+                    _VIDEO_IDEMPOTENCY[idempotency_key] = task_id
+                    while len(_VIDEO_IDEMPOTENCY) > 500:
+                        _VIDEO_IDEMPOTENCY.pop(next(iter(_VIDEO_IDEMPOTENCY)), None)
+
+            try:
+                _VIDEO_JOB_EXECUTOR.submit(
+                    _run_video_generation_job,
+                    task_id,
+                    prompt,
+                    reference_image,
+                    body_data.get("duration", 5),
+                    body_data.get("aspect_ratio", "9:16"),
+                )
             except Exception:
-                return 502, {"ok": False, "status": "video_gateway_error", "error": "تعذر إكمال طلب الفيديو عبر OmniRoot."}
+                with _FMSTAR_TASKS_LOCK:
+                    task_entry.update({
+                        "status": "failed",
+                        "updated_at": time.time(),
+                        "error": "تعذر بدء مهمة الفيديو على خادم FMStar.",
+                        "error_code": "video_worker_unavailable",
+                    })
+                return 503, {"ok": False, "status": "video_worker_unavailable", "error": task_entry["error"]}
+
+            return 202, {
+                "ok": True,
+                "degraded": False,
+                "task_id": task_id,
+                "status": "queued",
+                "generation_mode": task_entry["generation_mode"],
+                "preview": "تم قبول مهمة الفيديو. يجري تنفيذها في الخلفية عبر OmniRoot.",
+            }
 
         if reference_image:
             return 400, {
@@ -1277,7 +1379,9 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
                 with _FMSTAR_TASKS_LOCK:
                     local_task = FMSTAR_TASKS.get(task_id)
                 if local_task:
-                    self._send_json(200, {"ok": True, "task": local_task}, strict_security=True)
+                    # Keep the historical nested object and expose fields at the
+                    # top level for the existing Studio polling client.
+                    self._send_json(200, {"ok": True, **local_task, "task": local_task}, strict_security=True)
                 else:
                     self._send_json(404, {"ok": False, "error": "task not found"}, strict_security=True)
                 return

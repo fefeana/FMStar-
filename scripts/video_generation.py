@@ -186,28 +186,44 @@ def _combo_video_target_count(combo, combos_by_name, video_ids, visiting=None):
 
 
 def _video_route_model(api=None, key=None):
-    """Return the configured OmniRoute Combo name without model discovery.
+    """Resolve an explicit route or a single unambiguous video model.
 
-    FMStar is only the video gateway. OmniRoute owns Combo expansion, provider
-    selection, quota checks, and fallback. Calling the video-model catalog here
-    is unnecessary and can stall before the actual request; it also incorrectly
-    narrows a multi-target Combo to one provider. Pass the Combo name through
-    unchanged so OmniRoute can execute its saved strategy.
+    OmniRoute remains responsible for provider choice, quotas, costs and
+    failover. FMStar only discovers the video catalog when no explicit route
+    is configured, and only auto-selects when exactly one video model exists.
+    It never guesses among multiple models or invents a Combo.
     """
-    configured = (
+    combo = (
         os.getenv("OMNIROOT_VIDEO_COMBO")
         or os.getenv("OMNIROUTE_VIDEO_COMBO")
-        # Backward compatibility: older deployments stored the Combo name here.
-        or os.getenv("OMNIROOT_VIDEO_MODEL")
+        or ""
+    ).strip()
+    if combo:
+        return combo
+
+    configured_model = (
+        os.getenv("OMNIROOT_VIDEO_MODEL")
         or os.getenv("OMNIROUTE_VIDEO_MODEL")
         or ""
     ).strip()
-    if configured:
-        return configured
+    if configured_model:
+        return configured_model
 
+    if not api or not key:
+        api, key = _config()
+    entries = _video_catalog_entries(api, key)
+    model_ids = sorted({entry["id"].strip() for entry in entries})
+    if len(model_ids) == 1:
+        return model_ids[0]
+    if not model_ids:
+        raise VideoGenerationError(
+            "no_video_model_available",
+            "OmniRoute authenticated successfully but did not expose an available video model. Configure a supported OMNIROOT_VIDEO_MODEL after enabling a video provider.",
+            503,
+        )
     raise VideoGenerationError(
-        "video_combo_not_configured",
-        "The video request did not reach OmniRoot: set OMNIROOT_VIDEO_COMBO on the FMStar service to the exact saved video Combo name. FMStar will not scan provider catalogs or guess a model.",
+        "video_model_selection_required",
+        "OmniRoute exposes multiple video models; FMStar will not guess or select one silently. Configure OMNIROOT_VIDEO_MODEL with an approved exact model ID. Available video model IDs: " + ", ".join(model_ids[:12]),
         503,
     )
 
