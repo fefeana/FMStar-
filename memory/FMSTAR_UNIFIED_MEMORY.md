@@ -1,5 +1,48 @@
-# FMStar Unified Cloud Memory (Auto)
-- **Last Sync (UTC):** 2026-12-23T22:59:56Z
-- **Commit:** `d7915df59829a25eceb07ed1ea362e9ed88a403f`
-- **Note:** Auto sync from main
-- **Connected Cloud Targets:** GitHub Actions, Supabase (standby), Firebase (standby), Google AI Studio (standby), Claude (standby), ChatGPT (standby), OmniRoute (standby)
+قبل أي عمل، اقرأ ذاكرة المشروع الموحدة من: memory/FMSTAR_UNIFIED_MEMORY.md
+# FMStar — تعليمات المشروع
+
+## شعار المشروع
+السعادة تعتمد علينا نحن. ليس المهمّ ما يحدث لك، بل المهم ما الذي ستفعله بما يحدث لك. سيكون يومك مشابهًا للتعبير المرتسم على وجهك سواء، كان ذلك ابتسامًا أو عبوسًا. من يحصل على السعادة عليه أن يُشرِك آخرين فيها، فالسعادة ولدت توأمًا. تكمن السعادة الحقيقية في المشاركة.
+
+الجمال الحقيقي ما يدوم، والحياة قصيرة، فلازم تعيشها بشرف وتصنع أثر قبل ما تمشي.
+
+## قواعد ثابتة
+- التعليمات والملفات الإرشادية في main فقط.
+- تعديلات الكود في الفرع الفرعي فقط، حتى لا ينكسر المشروع.
+- لا كلام عام. كل مهمة محددة: ملف واحد، هدف واحد، نتيجة واحدة.
+- قبل أي تعديل: اذكر اسم الملف والفرع.
+- بعد أي تعديل: اذكر ما تغيّر وكيف نختبره.
+- المشروع يبقى مجانيًا حتى أول دخل. لا تقترح خطة مدفوعة كخطوة أولى.
+
+## البنية
+- 【entity-GitHub¦canonical_name=GitHub】: الكود والتعليمات.
+- Cloudflare: الواجهة والتوزيع CDN.
+- Supabase: قاعدة البيانات والتخزين.
+- Google AI Studio: نماذج Google عند الحاجة.
+- OmniRoute: توزيع المهام واختيار النموذج والمزوّد عبر Combo.
+- Render: تشغيل خفيف فقط. الذاكرة 512MB صغيرة، لا توليد فيديو ثقيل داخلها.
+- Firebase: متوقف مؤقتًا لأنه يكرر Supabase، لا تضفه بدون قرار صريح.
+
+## الفيديو
+- طلب الفيديو غير متزامن: أنشئ مهمة، أعد رقمها، ثم تابع حالتها.
+- لا تنتظر اكتمال الفيديو داخل طلب واحد طويل.
+- خزّن النتيجة في Supabase Storage أو Cloudflare، لا في ذاكرة Render.
+- عند الفشل: سجّل المزوّد والنموذج ورسالة الخطأ، ثم جرّب البديل التالي في Combo.
+
+## أدوات حديثة
+- Context7: قبل استخدام أي مكتبة، تحقق من أحدث إصدار ووثائقها. لا تعتمد على ذاكرة قديمة.
+- 21st MCP Agent Skills: استخدمها لمكونات الواجهة الحديثة عند الحاجة فقط.
+- لا تضف مكتبة جديدة بدون سبب مكتوب.
+
+## System Design
+طبّق عند الحاجة فقط، لا كلها دفعة واحدة:
+Consistent Hashing, Indexing, Replication, Sharding, Caching,
+Rate Limiting, Horizontal Scaling, Observability, Load Balancing,
+CDN, Idempotency, Microservices, Circuit Breakers,
+Eventual Consistency, Message Queues.
+
+- Idempotency: إعادة نفس الطلب لا تنشئ فيديو مكررًا.
+- Rate Limiting: حدّد طلبات كل مستخدم.
+- Caching: خزّن النتائج الجاهزة ولا تولّدها من جديد.
+- Circuit Breaker: إذا فشل مزوّد مرارًا، أوقفه مؤقتًا وانتقل لغيره.
+- Observability: سجلّ واضح لكل مهمة وخطأ.
