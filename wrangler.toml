@@ -1,0 +1,12 @@
+name = "fmstar-claude"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "FMSTAR_KV"
+id = "d50294b6e638a8ce9c950c018169ba5e"
+
+[vars]
+SUPABASE_URL = "https://aweubakanfgmmbrcedir.supabase.co"
+HF_SPACE_URL = "placeholder"
+VIBEVOICE_SPACE_URL = "placeholder"
