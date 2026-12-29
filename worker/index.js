@@ -31,7 +31,7 @@ function errorResponse(message, status = 500) {
 }
 
 function cleanUrl(value) {
-  return typeof value === "string" ? value.trim().replace(/\\/+$/, "") : "";
+  return typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
 }
 
 function supabaseHeaders(env, prefer = "return=representation") {
@@ -51,7 +51,7 @@ async function supabaseRequest(env, path, options = {}) {
   const baseUrl = cleanUrl(env.SUPABASE_URL);
   if (!baseUrl) throw new Error("SUPABASE_URL is not configured");
 
-  const response = await fetch(baseUrl + "/rest/v1/" + path.replace(/^\\/+/, ""), {
+  const response = await fetch(baseUrl + "/rest/v1/" + path.replace(/^\/+/, ""), {
     ...options,
     headers: {
       ...supabaseHeaders(env, options.prefer || "return=representation"),
@@ -125,7 +125,7 @@ function buildPrompt(input, tool) {
       "الفكرة: " + prompt,
       "اكتب قرابة " + count + " بيتاً، بقافية متناسقة ولغة طبيعية وصور شعرية واضحة.",
       "أخرج القصيدة فقط دون مقدمات أو شرح."
-    ].join("\\n");
+    ].join("\n");
   }
 
   return [
@@ -133,7 +133,7 @@ function buildPrompt(input, tool) {
     "الفكرة: " + prompt,
     "اكتب مقاطع واضحة ولازمة غنائية مناسبة، مع إيقاع لغوي وقافية طبيعية.",
     "أخرج كلمات الأغنية فقط دون مقدمات أو شرح."
-  ].join("\\n");
+    ].join("\n");
 }
 
 async function callGemini(env, prompt) {
@@ -426,7 +426,7 @@ export default {
     }
 
     const url = new URL(request.url);
-    const path = url.pathname.replace(/\\/+$/, "") || "/";
+    const path = url.pathname.replace(/\/+$/, "") || "/";
 
     try {
       if (path === "/health" && request.method === "GET") {
@@ -440,7 +440,7 @@ export default {
         return handleGenerate(request, env, ctx);
       }
 
-      const taskMatch = path.match(/^\\/api\\/v1\\/tasks\\/([^/]+)$/);
+      const taskMatch = path.match(/^\/api\/v1\/tasks\/([^/]+)$/);
       if (taskMatch && request.method === "GET") {
         return handleTaskStatus(decodeURIComponent(taskMatch[1]), env);
       }
