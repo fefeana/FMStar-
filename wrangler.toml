@@ -4,7 +4,7 @@ compatibility_date = "2026-12-01"
 
 [[kv_namespaces]]
 binding = "FMSTAR_KV"
-id = "d50294b6e638a8ce9c950c018169ba5e"
+id = "d6fc367f93e848c09a895b367f4001b3"
 
 [vars]
 SUPABASE_URL = "https://aweubakanfgmmbrcedir.supabase.co"
