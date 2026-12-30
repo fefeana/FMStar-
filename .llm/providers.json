@@ -1,0 +1,11 @@
+{
+  "providers": {
+    "omniroute": {
+      "base_url": "${OMNIROUTE_URL}",
+      "auth": "Bearer ${OMNIROUTE_API_KEY}",
+      "models": ["auto"],
+      "endpoint": "/v1/chat/completions"
+    }
+  },
+  "default": "omniroute"
+}
