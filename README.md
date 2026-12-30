@@ -1,0 +1,92 @@
+# FMStar
+
+منصة لإنشاء محتوى عربي: شعر، نصوص، كلمات أغانٍ، وتجارب فيديو. الواجهة منشورة عبر GitHub Pages، وواجهة API تعمل على Cloudflare Workers.
+
+## البنية الحالية
+- `index.html`: واجهة FMStar.
+- `worker/index.js`: API على Cloudflare Workers.
+- **OmniRoute**: بوابة الذكاء الاصطناعي الوحيدة لمهام النص والشعر والأغاني.
+- **Supabase**: تخزين مهام التوليد في `fmstar_tasks`.
+- **Cloudflare KV**: rate limiting عبر `FMSTAR_KV`.
+- **الفيديو**: تكامل HF Space ما زال placeholder إلى أن يتم إعداد مزود فعلي واختباره.
+
+## روابط التشغيل
+- Worker Health: https://fmstar-claude.samanatalie3.workers.dev/health
+- OmniRoute Models: https://omniroute-1fuz.onrender.com/v1/models
+- GitHub Pages: https://fefeana.github.io/FMStar-/
+
+## التطوير مع الوكلاء
+
+### Claude Code
+ثبّت Claude Code وسجّل الدخول وفق تعليماته الرسمية، ثم من جذر المستودع:
+```bash
+cd FMStar-
+claude
+```
+يقرأ Claude تعليمات المشروع من `.claude/CLAUDE.md`، وأوامر المشروع من `.claude/commands/`. إعداد MCP المشترك في `.mcp.json`.
+
+### Gemini CLI
+ثبّت Gemini CLI وسجّل الدخول، ثم:
+```bash
+cd FMStar-
+gemini
+```
+إعدادات MCP الخاصة به في `.gemini/settings.json`، وتعليمات المشروع في `GEMINI.md`.
+
+### CLI-Anything
+ثبّت الأداة بإتباع وثائق إصدارها، ثم من جذر المستودع:
+```bash
+cd FMStar-
+cli-anything run
+```
+راجع `.cli-anything/config.yaml` و`.cli-anything/README.md`. دعم مخطط الأوامر وسياسات allow/deny يعتمد على إصدار CLI-Anything والـ runner المستخدم؛ لا تعتبر ملف YAML وحده حاجزاً أمنياً.
+
+### Google Antigravity IDE
+افتح مجلد المستودع `FMStar-` في Antigravity IDE. مرجع إعداد المشروع موجود في `.antigravity/project.json`.
+
+### أوامر مختصرة اختيارية (Shell aliases)
+أضف الأسطر التالية إلى ملف إعداد shell لديك إذا رغبت:
+```bash
+alias fmstar-health='curl -fsS https://fmstar-claude.samanatalie3.workers.dev/health'
+alias fmstar-omni='curl -fsS https://omniroute-1fuz.onrender.com/v1/models'
+alias fmstar-log='git log --oneline -5'
+```
+
+## MCP Servers
+ملف `.mcp.json` يعرّف Cloudflare وGitHub وSupabase وFilesystem لخوادم MCP المحلية. ضع القيم في متغيرات بيئة جهازك فقط:
+- `CLOUDFLARE_API_TOKEN`
+- `GITHUB_PERSONAL_ACCESS_TOKEN`
+- `SUPABASE_ACCESS_TOKEN`
+
+Supabase MCP مضبوط على المشروع الحالي وبوضع read-only كبداية. راجع صلاحيات كل خادم قبل تفعيل عمليات الكتابة. لا تحفظ الرموز في المستودع.
+
+## متغيرات Cloudflare
+**Variables:** `SUPABASE_URL`, `OMNIROUTE_URL`, `HF_SPACE_URL` (placeholder حالياً).
+
+**Secrets:** `SUPABASE_SERVICE_KEY`, `OMNIROUTE_API_KEY`، و`HF_TOKEN` فقط إذا تطلب HF Space ذلك.
+
+**KV Binding:** `FMSTAR_KV`.
+
+## API سريع
+إنشاء مهمة شعر:
+```bash
+curl -X POST https://fmstar-claude.samanatalie3.workers.dev/api/v1/studio/generate \
+  -H "Content-Type: application/json" \
+  -d '{"tool":"poetry","prompt":"اكتب قصيدة عن الأمل","dialect":"الفصحى","verses":4}'
+```
+يُرجع الطلب HTTP 202 مع `task_id`. استخدم `GET /api/v1/tasks/<task_id>` لمتابعة الحالة والنتيجة.
+
+المسارات:
+- `GET /health`
+- `POST /api/v1/studio/generate`
+- `GET /api/v1/tasks/:id`
+- `POST /api/v1/bridge/run`
+- `POST /api/generate` (legacy)
+
+## قواعد المساهمة والأمان
+1. كل commit على `main` فقط.
+2. لا مفاتيح أو tokens أو ملفات `.env` في Git.
+3. OmniRoute هو بوابة LLM الوحيدة؛ لا تضف استدعاء Gemini/Claude مباشر إلى Worker.
+4. لا تستخدم `git push --force` أو أوامر حذف جماعي أو إسقاط جداول.
+5. Workers Builds ينشر تلقائياً من `main`; تحقق من نتيجة البناء و`/health` بعد كل تغيير.
+6. لا تعتبر placeholder الفيديو تكاملاً حقيقياً.
