@@ -1,0 +1,83 @@
+name: Validate Agent Configs
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate JSON files
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in .mcp.json .antigravity/*.json .gemini/*.json .claude/*.json .llm/*.json; do
+            [ -f "$file" ] || continue
+            echo "Checking JSON: $file"
+            jq -e . "$file" >/dev/null
+          done
+
+      - name: Validate YAML files
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; ARGV.each { |f| YAML.load_file(f); puts "Valid YAML: #{f}" }' .cli-anything/*.yaml .github/workflows/validate-agents.yml
+
+      - name: Validate Markdown files are present and non-empty
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s GEMINI.md
+          test -s README.md
+          test -s .claude/CLAUDE.md
+          test -s .cli-anything/README.md
+          test -s .llm/README.md
+          find .claude .llm -type f -name '*.md' -print0 | while IFS= read -r -d '' file; do
+            test -s "$file"
+            echo "Markdown present: $file"
+          done
+
+      - name: Scan tracked files for hardcoded credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re, subprocess, sys
+
+          tracked = subprocess.check_output(
+              ["git", "ls-files", "-z"], text=False
+          ).decode().split("\\0")
+          patterns = [
+              re.compile(r"gh" + r"[pousr]_[A-Za-z0-9]{20,}"),
+              re.compile(r"github" + r"_pat_[A-Za-z0-9_]{20,}"),
+              re.compile(r"sk" + r"-[A-Za-z0-9]{20,}"),
+              re.compile(r"AI" + r"za[0-9A-Za-z_-]{30,}"),
+              re.compile(r"sb" + r"_secret_[A-Za-z0-9_-]{20,}"),
+              re.compile(r"eyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]{20,}"),
+          ]
+          findings = []
+          for name in filter(None, tracked):
+              path = pathlib.Path(name)
+              try:
+                  data = path.read_text(encoding="utf-8")
+              except (UnicodeDecodeError, OSError):
+                  continue
+              for pattern in patterns:
+                  if pattern.search(data):
+                      findings.append(name)
+                      break
+          if findings:
+              print("Potential hardcoded credentials detected:")
+              print("\\n".join(sorted(set(findings))))
+              sys.exit(1)
+          print("No common hardcoded credential patterns found.")
+          PY
