@@ -1,0 +1,10 @@
+project: FMStar
+allowed_commands:
+  - "npm run deploy"
+  - "git push origin main"
+  - "curl -X GET https://fmstar-claude.samanatalie3.workers.dev/health"
+forbidden_commands:
+  - "rm -rf"
+  - "git push --force"
+require_env:
+  - OMNIROUTE_URL

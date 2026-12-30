@@ -1,0 +1,14 @@
+{
+  "name": "FMStar",
+  "agents": [
+    "claude-sonnet-4-5",
+    "gemini-3-pro",
+    "gpt-oss"
+  ],
+  "deployment": "cloudflare-workers",
+  "healthCheck": "https://fmstar-claude.samanatalie3.workers.dev/health",
+  "secrets": [
+    "OMNIROUTE_API_KEY",
+    "SUPABASE_SERVICE_KEY"
+  ]
+}
