@@ -53,7 +53,7 @@ alias fmstar-log='git log --oneline -5'
 ```
 
 ## MCP Servers
-ملف `.mcp.json` يعرّف Cloudflare وGitHub وSupabase وFilesystem لخوادم MCP المحلية. ضع القيم في متغيرات بيئة جهازك فقط:
+ملف `.mcp.json` يعرّف Cloudflare وGitHub وSupabase وFilesystem. خادم GitHub يستخدم endpoint الرسمي المستضاف `https://api.githubcopilot.com/mcp` بدلاً من حزمة npm القديمة المتوقفة. ضع القيم في متغيرات بيئة جهازك فقط:
 - `CLOUDFLARE_API_TOKEN`
 - `GITHUB_PERSONAL_ACCESS_TOKEN`
 - `SUPABASE_ACCESS_TOKEN`
