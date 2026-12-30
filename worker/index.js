@@ -1,6 +1,6 @@
 /**
  * FMStar Worker — clean implementation
- * Required secrets: SUPABASE_SERVICE_KEY, GEMINI_API_KEY
+ * Required secrets: SUPABASE_SERVICE_KEY, OMNIROUTE_API_KEY
  * Variables: SUPABASE_URL, OMNIROUTE_URL, HF_SPACE_URL
  * KV binding: FMSTAR_KV
  */
@@ -113,67 +113,61 @@ function inferTool(prompt) {
   return "text";
 }
 
-function buildPrompt(input, tool) {
+function buildPromptFor(input) {
   const prompt = String(input.prompt || "").trim();
-  if (tool === "text") return prompt;
-
+  const tool = normalizeTool(input.tool || input.mode);
   const dialect = String(input.dialect || "العربية الفصحى").trim();
-  const count = Math.min(40, Math.max(4, Number(input.verses) || 12));
+  const verses = Math.min(40, Math.max(4, Number(input.verses) || 12));
+
   if (tool === "poetry") {
     return [
       "أنت شاعر عربي محترف. اكتب قصيدة أصلية باللغة أو اللهجة التالية: " + dialect + ".",
       "الفكرة: " + prompt,
-      "اكتب قرابة " + count + " بيتاً، بقافية متناسقة ولغة طبيعية وصور شعرية واضحة.",
+      "اكتب قرابة " + verses + " بيتاً، بقافية موحدة أو متناسقة بوضوح، وصور شعرية طبيعية.",
+      "التزم باللهجة المطلوبة دون خلط غير مقصود مع الفصحى.",
       "أخرج القصيدة فقط دون مقدمات أو شرح."
     ].join("\n");
   }
 
   return [
-    "أنت كاتب أغانٍ محترف. اكتب كلمات أغنية أصلية باللغة أو اللهجة التالية: " + dialect + ".",
+    "أنت كاتب أغانٍ عربي محترف. اكتب كلمات أغنية أصلية باللغة أو اللهجة التالية: " + dialect + ".",
     "الفكرة: " + prompt,
-    "اكتب مقاطع واضحة ولازمة غنائية مناسبة، مع إيقاع لغوي وقافية طبيعية.",
+    "أنشئ مقاطع غنائية واضحة ولازمة (كورس) قابلة للترديد، مع قافية وإيقاع لغوي طبيعيين.",
+    "التزم باللهجة المطلوبة.",
     "أخرج كلمات الأغنية فقط دون مقدمات أو شرح."
-    ].join("\n");
+  ].join("\n");
 }
 
-async function callGemini(env, prompt) {
-  if (!env.GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
+async function callOmniRoute(env, payload) {
+  const baseUrl = cleanUrl(env.OMNIROUTE_URL);
+  if (!baseUrl || baseUrl === "placeholder") {
+    throw new Error("OMNIROUTE_URL غير مضبوط");
+  }
 
-  const endpoint =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
-  const response = await fetch(endpoint, {
+  const response = await fetch(baseUrl + "/v1/chat/completions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-goog-api-key": env.GEMINI_API_KEY
+      ...(env.OMNIROUTE_API_KEY
+        ? { "Authorization": "Bearer " + env.OMNIROUTE_API_KEY }
+        : {})
     },
     body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: String(prompt || "") }] }],
-      generationConfig: {
-        temperature: 0.85,
-        topP: 0.95,
-        maxOutputTokens: 4096
-      }
+      model: "auto",
+      messages: [{ role: "user", content: String(payload.prompt || "") }]
     })
   });
 
-  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(
-      payload.error && payload.error.message
-        ? payload.error.message
-        : "Gemini HTTP " + response.status
-    );
+    const err = await response.text();
+    throw new Error("OmniRoute " + response.status + ": " + err);
   }
 
-  const parts = payload.candidates &&
-    payload.candidates[0] &&
-    payload.candidates[0].content &&
-    Array.isArray(payload.candidates[0].content.parts)
-      ? payload.candidates[0].content.parts
-      : [];
-  const result = parts.map((part) => part.text || "").join("").trim();
-  if (!result) throw new Error("Gemini returned an empty response");
+  const data = await response.json();
+  const content = data && data.choices && data.choices[0] &&
+    data.choices[0].message && data.choices[0].message.content;
+  const result = typeof content === "string" ? content.trim() : "";
+  if (!result) throw new Error("OmniRoute لم يرجع نصاً");
   return result;
 }
 
@@ -232,6 +226,7 @@ async function createTask(env, input) {
     mode: input.mode || tool,
     prompt: String(input.prompt || "").trim(),
     dialect: input.dialect || null,
+    verses: input.verses || null,
     image_url: input.image_url || null,
     provider: "fmstar_worker"
   };
@@ -286,10 +281,10 @@ async function processTask(env, task) {
       throw new Error("Unsupported tool: " + task.tool);
     }
 
-    const generatedText = await callGemini(
-      env,
-      buildPrompt(task, task.tool)
-    );
+    const prompt = task.tool === "text"
+      ? String(task.prompt || "")
+      : buildPromptFor(task);
+    const generatedText = await callOmniRoute(env, { prompt });
     await updateTask(env, task.id, {
       status: "done",
       claude_preview: generatedText
@@ -399,10 +394,11 @@ async function handleHealth(env) {
     ok: true,
     service: "fmstar-worker",
     config: {
-      supabase_url: cleanUrl(env.SUPABASE_URL) || null,
-      gemini: Boolean(env.GEMINI_API_KEY),
-      kv: Boolean(env.FMSTAR_KV),
-      omniroute_url: cleanUrl(env.OMNIROUTE_URL) || null
+      supabase_url: Boolean(env.SUPABASE_URL),
+      supabase_key: Boolean(env.SUPABASE_SERVICE_KEY),
+      omniroute_url: Boolean(env.OMNIROUTE_URL) && env.OMNIROUTE_URL !== "placeholder",
+      omniroute_key: Boolean(env.OMNIROUTE_API_KEY),
+      kv: Boolean(env.FMSTAR_KV)
     }
   });
 }
