@@ -1,10 +1,39 @@
-project: FMStar
-allowed_commands:
-  - "npm run deploy"
-  - "git push origin main"
-  - "curl -X GET https://fmstar-claude.samanatalie3.workers.dev/health"
-forbidden_commands:
-  - "rm -rf"
-  - "git push --force"
-require_env:
-  - OMNIROUTE_URL
+project:
+  name: FMStar
+  description: منصة توليد محتوى عربي
+  branch: main
+  repo: fefeana/FMStar-
+
+commands:
+  allowed:
+    deploy:
+      - "git commit --allow-empty -m 'chore: trigger rebuild'"
+      - "git push origin main"
+    test:
+      - "curl -s https://fmstar-claude.samanatalie3.workers.dev/health"
+      - "curl -s https://omniroute-1fuz.onrender.com/v1/models"
+    inspect:
+      - "git log --oneline -5"
+      - "git status"
+  forbidden:
+    - pattern: "rm -rf*"
+      reason: منع الحذف الجماعي
+    - pattern: "git push --force*"
+      reason: منع الكتابة فوق التاريخ
+    - pattern: "DROP TABLE*"
+      reason: منع حذف جداول Supabase
+
+environment:
+  required:
+    - OMNIROUTE_URL
+    - SUPABASE_URL
+  optional:
+    - OMNIROUTE_API_KEY
+    - HF_TOKEN
+
+safety:
+  require_confirmation:
+    - deploy
+    - drop
+    - delete
+  audit_log: true
