@@ -11,3 +11,8 @@ SUPABASE_URL = "https://aweubakanfgmmbrcedir.supabase.co"
 OMNIROUTE_URL = "https://omniroute-1fuz.onrender.com"
 HF_SPACE_URL = "placeholder"
 VIBEVOICE_SPACE_URL = "placeholder"
+
+# Cloudflare Workers Preview configuration.
+# Keep empty until dedicated test resources exist and are verified.
+# Do not copy production URLs, KV IDs, or secrets into this block.
+[previews]
