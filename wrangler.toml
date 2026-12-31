@@ -2,9 +2,6 @@ name = "fmstar-claude"
 main = "worker/index.js"
 compatibility_date = "2026-12-01"
 
-[observability]
-enabled = true
-
 [[kv_namespaces]]
 binding = "FMSTAR_KV"
 id = "d6fc367f93e848c09a895b367f4001b3"
