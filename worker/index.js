@@ -158,11 +158,11 @@ async function callOmniRoute(env, payload) {
         model: "auto",
         messages: [{ role: "user", content: String(payload.prompt || "") }]
       }),
-      signal: AbortSignal.timeout(15000)
+      signal: AbortSignal.timeout(25000)
     });
   } catch (error) {
     if (error && (error.name === "TimeoutError" || error.name === "AbortError")) {
-      throw new Error("OmniRoute request timed out after 15 seconds");
+      throw new Error("OmniRoute request timed out after 25 seconds");
     }
     throw new Error("OmniRoute connection failed");
   }
@@ -408,7 +408,7 @@ async function handleOmniRouteHealth(env) {
   }
 
   try {
-    const response = await fetch(baseUrl + "/healthz", {
+    const response = await fetch(baseUrl + "/health", {
       method: "GET",
       headers: { "Accept": "application/json" },
       signal: AbortSignal.timeout(7000)
