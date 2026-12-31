@@ -2,7 +2,7 @@ name: FMStar Quality Checks
 
 on:
   push:
-    branches: [main, "samurai/**"]
+    branches: [main, "samurai/**", "fix/**"]
   pull_request:
     branches: [main]
 
