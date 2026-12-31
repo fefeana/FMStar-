@@ -409,45 +409,48 @@ async function handleBridgeRun(request, env, ctx) {
 
 export default {
   async fetch(request, env, ctx) {
-    const origin = request.headers.get("Origin");
-    if (origin && origin !== ALLOWED_ORIGIN) {
-      return errorResponse("Origin not allowed", 403);
-    }
-
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: origin === ALLOWED_ORIGIN ? CORS_HEADERS : {}
-      });
-    }
-
-    const url = new URL(request.url);
-    const path = url.pathname.replace(/\/+$/, "") || "/";
-
     try {
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== ALLOWED_ORIGIN) {
+        return errorResponse("Origin not allowed", 403);
+      }
+
+      if (request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: origin === ALLOWED_ORIGIN ? CORS_HEADERS : {}
+        });
+      }
+
+      const url = new URL(request.url);
+      const path = url.pathname.replace(/\\/+$/, "") || "/";
+
       if (path === "/health" && request.method === "GET") {
-        return handleHealth(env);
+        return await handleHealth(env);
       }
 
       if (
         (path === "/api/v1/studio/generate" || path === "/api/generate") &&
         request.method === "POST"
       ) {
-        return handleGenerate(request, env, ctx);
+        return await handleGenerate(request, env, ctx);
       }
 
-      const taskMatch = path.match(/^\/api\/v1\/tasks\/([^/]+)$/);
+      const taskMatch = path.match(/^\\/api\\/v1\\/tasks\\/([^/]+)$/);
       if (taskMatch && request.method === "GET") {
-        return handleTaskStatus(decodeURIComponent(taskMatch[1]), env);
+        return await handleTaskStatus(decodeURIComponent(taskMatch[1]), env);
       }
 
       if (path === "/api/v1/bridge/run" && request.method === "POST") {
-        return handleBridgeRun(request, env, ctx);
+        return await handleBridgeRun(request, env, ctx);
       }
 
       return errorResponse("Not found", 404);
     } catch (error) {
-      return errorResponse(error.message || "Internal server error", 500);
+      const message = error && typeof error.message === "string"
+        ? error.message
+        : "Internal server error";
+      return errorResponse(message, 500);
     }
   }
 };
