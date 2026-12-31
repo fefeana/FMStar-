@@ -35,6 +35,7 @@ class WorkerRoutingContractTests(unittest.TestCase):
 
     def test_health_and_root_routes(self):
         self.assertIn('path === "/" && request.method === "GET"', self.worker)
+        self.assertIn('Response.redirect("https://fefeana.github.io/FMStar-/", 302)', self.worker)
         self.assertIn('path === "/health" && request.method === "GET"', self.worker)
         self.assertIn('return json({ status: "online", service: "FMStar Claude" }, 200);', self.worker)
 
