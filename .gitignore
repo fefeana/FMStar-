@@ -28,3 +28,6 @@ app/build/
 node_modules/
 gradle/wrapper/
 gradlew
+.env.agents
+.env.agents.local
+*.secret
