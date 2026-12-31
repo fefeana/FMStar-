@@ -90,3 +90,11 @@ curl -X POST https://fmstar-claude.samanatalie3.workers.dev/api/v1/studio/genera
 4. لا تستخدم `git push --force` أو أوامر حذف جماعي أو إسقاط جداول.
 5. Workers Builds ينشر تلقائياً من `main`; تحقق من نتيجة البناء و`/health` بعد كل تغيير.
 6. لا تعتبر placeholder الفيديو تكاملاً حقيقياً.
+
+## 📌 For AI Agents
+اقرأ `PROJECT_STATE.md` أولاً قبل أي مهمة.
+
+## 🧪 Local Agents (للكمبيوتر)
+- `scripts/agents.sh` — تشغيل Claude/Gemini عبر OmniRoute
+- `scripts/orchestrate.py` — Orchestration
+- `.env.agents.example` — الإعدادات
