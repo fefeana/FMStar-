@@ -46,10 +46,10 @@ class WorkerRoutingContractTests(unittest.TestCase):
         self.assertIn('path === "/api/v1/bridge/run"', self.worker)
 
     def test_omniroute_has_timeout_and_safe_failure_handling(self):
-        self.assertIn('signal: AbortSignal.timeout(15000)', self.worker)
+        self.assertIn('signal: AbortSignal.timeout(25000)', self.worker)
         self.assertIn('throw new Error("OmniRoute connection failed")', self.worker)
         self.assertIn('path === "/health/upstream"', self.worker)
-        self.assertIn('baseUrl + "/healthz"', self.worker)
+        self.assertIn('baseUrl + "/health"', self.worker)
 
     def test_original_frontend_is_preserved(self):
         self.assertTrue((ROOT / "index.html").is_file())
