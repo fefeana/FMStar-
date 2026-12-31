@@ -20,7 +20,7 @@ export function createTestWorker({ tasks = new Map(), tokenUsers = new Map(), au
   async function fakeSupabaseAuth(url, options) {
     if (authUnavailable) throw new Error("mock Supabase unavailable");
     if (!String(url).endsWith("/auth/v1/user")) return new Response("not found", { status: 404 });
-    const token = (options?.headers?.Authorization || "").replace(/^Bearer\\s+/i, "");
+    const token = (options?.headers?.Authorization || "").replace(/^Bearer\s+/i, "");
     const userId = tokenUsers.get(token);
     if (!userId) return new Response(JSON.stringify({ message: "invalid token" }), { status: 401 });
     return new Response(JSON.stringify({ id: userId }), {
@@ -54,7 +54,7 @@ export function createTestWorker({ tasks = new Map(), tokenUsers = new Map(), au
         return reply({ ok: true, task }, 202);
       }
 
-      const match = url.pathname.match(/^\\/__test\\/tasks\\/([0-9a-f-]+)$/i);
+      const match = url.pathname.match(/^\/__test\/tasks\/([0-9a-f-]+)$/i);
       if (!match) return reply({ error: "not_found" }, 404);
       const task = privilegedStore.get(match[1]);
       if (!task) return reply({ error: "task_not_found" }, 404);
