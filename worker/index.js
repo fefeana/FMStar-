@@ -451,12 +451,7 @@ export default {
       const path = url.pathname.replace(/\/+$/, "") || "/";
 
       if (path === "/" && request.method === "GET") {
-        return json({
-          status: "online",
-          service: "FMStar Claude",
-          health: "/health",
-          app: "https://fefeana.github.io/FMStar-/"
-        }, 200);
+        return Response.redirect("https://fefeana.github.io/FMStar-/", 302);
       }
 
       if (path === "/health" && request.method === "GET") {
