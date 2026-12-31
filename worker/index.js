@@ -423,7 +423,7 @@ export default {
       }
 
       const url = new URL(request.url);
-      const path = url.pathname.replace(/\\/+$/, "") || "/";
+      const path = url.pathname.replace(/\/+$/, "") || "/";
 
       if (path === "/health" && request.method === "GET") {
         return await handleHealth(env);
@@ -436,7 +436,7 @@ export default {
         return await handleGenerate(request, env, ctx);
       }
 
-      const taskMatch = path.match(/^\\/api\\/v1\\/tasks\\/([^/]+)$/);
+      const taskMatch = path.match(/^\/api\/v1\/tasks\/([^/]+)$/);
       if (taskMatch && request.method === "GET") {
         return await handleTaskStatus(decodeURIComponent(taskMatch[1]), env);
       }
