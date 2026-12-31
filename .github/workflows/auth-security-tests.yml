@@ -1,0 +1,34 @@
+name: FMStar Staged Auth Security Tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker/security/**"
+      - "tests/security/**"
+      - "supabase/migrations_draft/**"
+      - ".github/workflows/auth-security-tests.yml"
+  push:
+    branches:
+      - "security/**"
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-auth-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run isolated security tests (mock Supabase only)
+        run: node --test tests/security/*.test.js
+      - name: Verify draft migration is non-executable by CI
+        run: |
+          test -f supabase/migrations_draft/20261231_fmstar_task_ownership.sql
+          ! grep -R -E "supabase db push|wrangler deploy|wrangler publish" .github/workflows/auth-security-tests.yml
