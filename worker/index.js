@@ -144,23 +144,31 @@ async function callOmniRoute(env, payload) {
     throw new Error("OMNIROUTE_URL غير مضبوط");
   }
 
-  const response = await fetch(baseUrl + "/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(env.OMNIROUTE_API_KEY
-        ? { "Authorization": "Bearer " + env.OMNIROUTE_API_KEY }
-        : {})
-    },
-    body: JSON.stringify({
-      model: "auto",
-      messages: [{ role: "user", content: String(payload.prompt || "") }]
-    })
-  });
+  let response;
+  try {
+    response = await fetch(baseUrl + "/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(env.OMNIROUTE_API_KEY
+          ? { "Authorization": "Bearer " + env.OMNIROUTE_API_KEY }
+          : {})
+      },
+      body: JSON.stringify({
+        model: "auto",
+        messages: [{ role: "user", content: String(payload.prompt || "") }]
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+  } catch (error) {
+    if (error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      throw new Error("OmniRoute request timed out after 15 seconds");
+    }
+    throw new Error("OmniRoute connection failed");
+  }
 
   if (!response.ok) {
-    const err = await response.text();
-    throw new Error("OmniRoute " + response.status + ": " + err);
+    throw new Error("OmniRoute returned HTTP " + response.status);
   }
 
   const data = await response.json();
@@ -389,18 +397,35 @@ async function handleTaskStatus(taskId, env) {
   }
 }
 
-async function handleHealth(env) {
-  return json({
-    ok: true,
-    service: "fmstar-worker",
-    config: {
-      supabase_url: Boolean(env.SUPABASE_URL),
-      supabase_key: Boolean(env.SUPABASE_SERVICE_KEY),
-      omniroute_url: Boolean(env.OMNIROUTE_URL) && env.OMNIROUTE_URL !== "placeholder",
-      omniroute_key: Boolean(env.OMNIROUTE_API_KEY),
-      kv: Boolean(env.FMSTAR_KV)
-    }
-  });
+async function handleHealth() {
+  return json({ status: "online", service: "FMStar Claude" }, 200);
+}
+
+async function handleOmniRouteHealth(env) {
+  const baseUrl = cleanUrl(env.OMNIROUTE_URL);
+  if (!baseUrl || baseUrl === "placeholder") {
+    return json({ status: "unavailable", service: "OmniRoute", error: "OMNIROUTE_URL is not configured" }, 503);
+  }
+
+  try {
+    const response = await fetch(baseUrl + "/healthz", {
+      method: "GET",
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(7000)
+    });
+    return json({
+      status: response.ok ? "reachable" : "upstream_error",
+      service: "OmniRoute",
+      upstream_status: response.status
+    }, response.ok ? 200 : 502);
+  } catch (error) {
+    const timedOut = error && (error.name === "TimeoutError" || error.name === "AbortError");
+    return json({
+      status: "unreachable",
+      service: "OmniRoute",
+      error: timedOut ? "upstream_timeout" : "upstream_connection_failed"
+    }, 502);
+  }
 }
 
 async function handleBridgeRun(request, env, ctx) {
@@ -425,8 +450,21 @@ export default {
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
 
+      if (path === "/" && request.method === "GET") {
+        return json({
+          status: "online",
+          service: "FMStar Claude",
+          health: "/health",
+          app: "https://fefeana.github.io/FMStar-/"
+        }, 200);
+      }
+
       if (path === "/health" && request.method === "GET") {
-        return await handleHealth(env);
+        return await handleHealth();
+      }
+
+      if (path === "/health/upstream" && request.method === "GET") {
+        return await handleOmniRouteHealth(env);
       }
 
       if (
