@@ -1,0 +1,68 @@
+name: Test FMStar Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      endpoint:
+        description: 'Endpoint to test'
+        required: false
+        default: '/health'
+      method:
+        description: 'HTTP method'
+        required: false
+        default: 'GET'
+      body:
+        description: 'JSON body (POST only)'
+        required: false
+        default: '{}'
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup results dir
+        run: mkdir -p results
+
+      - name: Test /health
+        run: |
+          echo "=== Testing /health at $(date -u) ===" > results/health.txt
+          curl -sS -w "\n---\nHTTP: %{http_code}\nTime: %{time_total}s\n" \
+            "https://fmstar-claude.samanatalie3.workers.dev/health" \
+            >> results/health.txt 2>&1 || echo "CURL_FAILED" >> results/health.txt
+          cat results/health.txt
+
+      - name: Test custom endpoint (if workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TEST_METHOD: ${{ inputs.method }}
+          TEST_ENDPOINT: ${{ inputs.endpoint }}
+          TEST_BODY: ${{ inputs.body }}
+        run: |
+          echo "=== Testing ${TEST_METHOD} ${TEST_ENDPOINT} ===" >> results/health.txt
+          if [ "${TEST_METHOD}" = "POST" ]; then
+            curl -sS -w "\n---\nHTTP: %{http_code}\n" \
+              -X POST \
+              -H "Content-Type: application/json" \
+              --data-binary "${TEST_BODY}" \
+              "https://fmstar-claude.samanatalie3.workers.dev${TEST_ENDPOINT}" \
+              >> results/health.txt 2>&1 || echo "CURL_FAILED" >> results/health.txt
+          else
+            curl -sS -w "\n---\nHTTP: %{http_code}\n" \
+              "https://fmstar-claude.samanatalie3.workers.dev${TEST_ENDPOINT}" \
+              >> results/health.txt 2>&1 || echo "CURL_FAILED" >> results/health.txt
+          fi
+
+      - name: Commit results
+        run: |
+          git config user.name "FMStar Bot"
+          git config user.email "bot@fmstar.local"
+          git add results/
+          git commit -m "chore: update worker test results [skip ci]" || echo "No changes"
+          git push
