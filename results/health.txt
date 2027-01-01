@@ -1,0 +1,8 @@
+=== Fri Jan  1 02:06:08 UTC 2027 ===
+--- GET /health ---
+{"ok":true,"service":"fmstar-worker","config":{"supabase_url":true,"supabase_key":false,"omniroute_url":true,"omniroute_key":false,"kv":true}}
+HTTP: 200
+
+--- GET / ---
+{"ok":false,"error":"Not found"}
+HTTP: 404
