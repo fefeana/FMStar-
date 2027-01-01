@@ -24,4 +24,5 @@ jobs:
           git config user.email "bot@fmstar.local"
           git add results/
           git commit -m "chore: worker test results [skip ci]" || echo "no changes"
+          git pull --rebase origin main
           git push
