@@ -479,6 +479,21 @@
                     ? '⏳ المزود قبل الطلب، لكن الملف لم يصل بعد. معرّف المزود: ' + (job.provider_job_id || 'غير متاح')
                     : '✅ أعاد OmniRoute مخرجاً إعلامياً. النموذج: ' + (job.routing?.model || 'غير محدد');
                 box.appendChild(status);
+                if (job.lyrics) {
+                    const lyricsTitle = document.createElement('p');
+                    lyricsTitle.className = 'mt-3 font-bold text-fuchsia-200';
+                    lyricsTitle.textContent = 'كلمات الأغنية الأصلية';
+                    const lyricsEl = document.createElement('pre');
+                    lyricsEl.className = 'mt-1 p-3 rounded-lg bg-black/50 whitespace-pre-wrap text-sm';
+                    lyricsEl.textContent = job.lyrics;
+                    box.append(lyricsTitle, lyricsEl);
+                }
+                if (job.persistence_warning) {
+                    const warning = document.createElement('p');
+                    warning.className = 'mt-2 text-xs text-amber-200';
+                    warning.textContent = job.persistence_warning;
+                    box.appendChild(warning);
+                }
                 if (job.artifact?.url) {
                     const media = document.createElement(kind === 'video' ? 'video' : 'audio');
                     media.controls = true;
