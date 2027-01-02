@@ -3,3 +3,4 @@ uvicorn
 pydantic
 requests
 bleach
+imageio-ffmpeg>=0.5.1,<1
