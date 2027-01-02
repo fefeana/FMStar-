@@ -476,9 +476,9 @@ async function handleStudioCapabilities(env) {
         note: "The model catalog does not expose a guaranteed remaining quota or prove that every media provider is enabled."
       },
       media_routes: {
-        music: "/v1/music/generations",
-        video: "/v1/videos/generations",
-        availability: "must be verified by a real provider-backed request"
+        music: { path: "/v1/music/generations", configured_model: Boolean(env.OMNIROUTE_MUSIC_MODEL) },
+        video: { path: "/v1/videos/generations", configured_model: Boolean(env.OMNIROUTE_VIDEO_MODEL) },
+        availability: "model variables must be configured; provider entitlement is verified only by OmniRoute at request time"
       }
     });
   } catch {
