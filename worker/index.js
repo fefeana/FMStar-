@@ -1,3 +1,5 @@
+import { createStudioPlan } from "./studio-orchestrator.js";
+
 /**
  * FMStar Worker — clean implementation
  * Required secrets: SUPABASE_SERVICE_KEY, OMNIROUTE_API_KEY
@@ -398,6 +400,91 @@ async function handleTaskStatus(taskId, env) {
   }
 }
 
+async function handleStudioPlan(request, env) {
+  if (request.method !== "POST") return errorResponse("Method not allowed", 405);
+  let limit;
+  try {
+    limit = await checkRateLimit(request, env);
+  } catch (error) {
+    return errorResponse(error.message || "Rate limiter unavailable", 503);
+  }
+  if (!limit.allowed) {
+    return json({ ok: false, error: "Rate limit exceeded", retry_after: limit.reset }, 429);
+  }
+  let input;
+  try {
+    input = await request.json();
+  } catch {
+    return errorResponse("Request body must be valid JSON", 400);
+  }
+  if (!input || typeof input.prompt !== "string" || !input.prompt.trim()) {
+    return errorResponse("prompt is required", 400);
+  }
+  if (input.prompt.length > 6000) return errorResponse("prompt is too long", 413);
+  try {
+    const plan = await createStudioPlan(env, input);
+    return json({ ok: true, plan }, 201);
+  } catch (error) {
+    const status = Number(error.status) || 502;
+    const code = error.code || "studio_plan_failed";
+    const safeMessage = code === "budget_blocked"
+      ? "OmniRoute blocked this request because its configured budget was reached."
+      : code === "quota_blocked"
+        ? "OmniRoute reports that the available provider quota is exhausted."
+        : code === "provider_auth_blocked"
+          ? "OmniRoute provider authentication needs attention."
+          : String(error.message || "Studio planning failed").slice(0, 300);
+    return json({ ok: false, code, error: safeMessage }, status >= 400 && status < 600 ? status : 502);
+  }
+}
+
+async function handleStudioCapabilities(env) {
+  const baseUrl = cleanUrl(env.OMNIROUTE_URL);
+  if (!baseUrl || !env.OMNIROUTE_API_KEY) {
+    return errorResponse("OmniRoute is not configured", 503);
+  }
+  try {
+    const response = await fetch(baseUrl + "/v1/models", {
+      headers: { Authorization: "Bearer " + env.OMNIROUTE_API_KEY }
+    });
+    if (!response.ok) {
+      return json({
+        ok: false,
+        error: "OmniRoute model catalog unavailable",
+        upstream_status: response.status
+      }, response.status === 429 ? 429 : 502);
+    }
+    const payload = await response.json();
+    const models = Array.isArray(payload.data) ? payload.data : [];
+    return json({
+      ok: true,
+      gateway: "OmniRoute",
+      model_catalog: {
+        reachable: true,
+        count: models.length,
+        models: models.slice(0, 200).map((model) => ({
+          id: model.id || null,
+          name: model.name || model.id || null,
+          owned_by: model.owned_by || null
+        }))
+      },
+      routing_policy: {
+        provider_selection: "delegated_to_omniroute",
+        quota_and_budget_enforcement: "delegated_to_omniroute",
+        per_video_approval_required: false,
+        note: "The model catalog does not expose a guaranteed remaining quota or prove that every media provider is enabled."
+      },
+      media_routes: {
+        music: "/v1/music/generations",
+        video: "/v1/videos/generations",
+        availability: "must be verified by a real provider-backed request"
+      }
+    });
+  } catch {
+    return errorResponse("Could not reach OmniRoute model catalog", 503);
+  }
+}
+
 async function handleHealth(env) {
   return json({
     ok: true,
@@ -433,6 +520,14 @@ export default {
 
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
+
+      if (path === "/api/v1/studio/capabilities" && request.method === "GET") {
+        return await handleStudioCapabilities(env);
+      }
+
+      if (path === "/api/v1/studio/plan" && request.method === "POST") {
+        return await handleStudioPlan(request, env);
+      }
 
       if (path === "/health" && request.method === "GET") {
         return await handleHealth(env);
