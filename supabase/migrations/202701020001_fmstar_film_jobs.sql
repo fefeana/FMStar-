@@ -10,6 +10,7 @@ create table if not exists public.fmstar_film_jobs (
   plan jsonb not null,
   scenes jsonb not null default '[]'::jsonb,
   music jsonb,
+  cost jsonb,
   artifact jsonb,
   error_message text,
   created_at timestamptz not null default now(),
