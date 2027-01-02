@@ -85,17 +85,16 @@ Management-only quota/usage endpoints may require a management-scoped key, separ
 - Media request failures preserve budget (402), quota (429), auth, and provider availability classifications. FMStar does not retry against another provider.
 - `GET /api/v1/studio/media/:id` returns stored job metadata. It does not poll upstream providers because the provider-specific status contract has not yet been verified for this OmniRoute deployment.
 
-## Explicitly not completed in v1
+## Remaining integration gates and limitations
 
-The following are not claimed as implemented:
-- Durable storage/download of media bytes or external media URLs; the current music base64 response is delivered once to the browser.
-- Provider-specific long-running job polling and recovery for pending video/music jobs.
-- Multi-shot video generation, clip download, audio/video muxing, and final MP4 assembly.
-- Persistent stage updates after each media provider finishes.
-- Durable stage/task records for the full production pipeline. Current plan and media-job ownership checks are implemented, but legacy task routes and every pipeline stage are not yet owner-scoped.
-- Media decode/codec validation and signed download URLs.
+The feature branch now contains the multi-scene orchestration, FFmpeg mux, MP4 verification, Supabase Storage upload, and owner-scoped job-status path. It is not yet production-ready until the manual setup and CI checks below succeed.
 
-These require provider response contracts, storage configuration, durable stage persistence, and authorization. The current `fmstar_tasks` schema does not yet establish all those fields. They must be added through a reviewed Supabase migration before enabling a full production pipeline.
+- Provider-specific polling is not implemented. The selected OmniRoute video model/combo must return a direct HTTPS video URL or base64 artifact synchronously; an asynchronous-only provider response fails visibly rather than being marked complete.
+- Render is currently the existing free web service with a daemon queue consumer. Keep the studio page open while polling so the authenticated heartbeat keeps the free service awake. This is not equivalent to a separately managed always-on background-worker service.
+- A Render process crash during an active upstream generation can leave a job in `processing`; the worker deliberately does not auto-retry billable calls. Recovery needs a reviewed provider idempotency/polling contract.
+- The MP4 output is normalized to 1280×720 at 30 fps and capped at 50 MB to fit the configured bucket upload limit. It is not a 1080p master export.
+- OmniRoute cost headers are estimates and may be absent; a missing or zero value is not proof that a generation was free.
+- No live provider request, migration, secret mutation, or deployment has been executed as part of this branch work.
 
 ## Media model configuration
 
