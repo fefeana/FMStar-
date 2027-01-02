@@ -92,19 +92,19 @@ The following are not claimed as implemented:
 - Provider-specific long-running job polling and recovery for pending video/music jobs.
 - Multi-shot video generation, clip download, audio/video muxing, and final MP4 assembly.
 - Persistent stage updates after each media provider finishes.
-- Authenticated per-user creative memory and task ownership.
+- Durable stage/task records for the full production pipeline. Current plan and media-job ownership checks are implemented, but legacy task routes and every pipeline stage are not yet owner-scoped.
 - Media decode/codec validation and signed download URLs.
 
 These require provider response contracts, storage configuration, durable stage persistence, and authorization. The current `fmstar_tasks` schema does not yet establish all those fields. They must be added through a reviewed Supabase migration before enabling a full production pipeline.
 
 ## Media model configuration
 
-Set these non-secret Cloudflare Worker variables only after confirming the model IDs enabled in the user's own OmniRoute dashboard:
+Set these non-secret Cloudflare Worker variables only after confirming the values enabled in the user's own OmniRoute dashboard:
 
 - `SUPABASE_PUBLISHABLE_KEY` (public key; required for Auth verification)
 
-- `OMNIROUTE_MUSIC_MODEL` (provider-prefixed music model)
-- `OMNIROUTE_VIDEO_MODEL` (provider-prefixed video model)
+- `OMNIROUTE_MUSIC_MODEL` (enabled model ID or named combo)
+- `OMNIROUTE_VIDEO_MODEL` (enabled model ID or named combo)
 
 Do not set a model merely because it appears in public examples. OmniRoute's configured API-key budget and provider quota remain the authority. No live generation request was sent during implementation, to avoid triggering a billable media job.
 
