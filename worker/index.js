@@ -598,6 +598,62 @@ async function handleStudioMedia(request, env, kind) {
   }
 }
 
+async function handleFilmSubmit(request, env) {
+  if (request.method !== "POST") return errorResponse("Method not allowed", 405);
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
+  if (!env.FMSTAR_KV) return errorResponse("Studio plan storage is unavailable", 503);
+  if (!env.FMSTAR_RENDER_URL || !env.FMSTAR_RENDER_TOKEN) {
+    return errorResponse("The film renderer is not configured yet.", 503);
+  }
+  let input;
+  try { input = await request.json(); }
+  catch { return errorResponse("Request body must be valid JSON", 400); }
+  const planId = typeof input?.plan_id === "string" ? input.plan_id.trim() : "";
+  if (!planId || planId.length > 100) return errorResponse("plan_id is required", 400);
+  const raw = await env.FMSTAR_KV.get("fmstar:studio-plan:" + planId);
+  if (!raw) return errorResponse("Studio plan not found or expired", 404);
+  const manifest = JSON.parse(raw);
+  if (manifest.owner_id !== auth.userId) return errorResponse("Studio plan not found", 404);
+  const base = cleanUrl(env.FMSTAR_RENDER_URL);
+  try {
+    const response = await fetch(base + "/api/v1/studio/render/submit", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-FMStar-Render-Token": env.FMSTAR_RENDER_TOKEN
+      },
+      body: JSON.stringify({ owner_id: auth.userId, plan: manifest })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok || !payload.job?.id) {
+      return json({ ok: false, error: payload.error || "Film renderer rejected the job." }, response.status >= 400 ? response.status : 502);
+    }
+    return json({ ok: true, job: payload.job }, 202);
+  } catch (error) {
+    return errorResponse("Film renderer is unreachable: " + String(error.message || error).slice(0, 180), 503);
+  }
+}
+
+async function handleFilmStatus(request, jobId, env) {
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
+  try {
+    const rows = await supabaseRequest(
+      env,
+      "fmstar_film_jobs?id=eq." + encodeURIComponent(jobId) +
+        "&owner_id=eq." + encodeURIComponent(auth.userId) +
+        "&select=id,status,stage,progress,title,scenes,artifact,error_message,created_at,updated_at&limit=1",
+      { method: "GET", prefer: "return=minimal" }
+    );
+    const job = Array.isArray(rows) ? rows[0] : null;
+    if (!job) return errorResponse("Film job not found", 404);
+    return json({ ok: true, job });
+  } catch (error) {
+    return errorResponse("Could not read film job status: " + String(error.message || error).slice(0, 180), 503);
+  }
+}
+
 async function handleStudioMediaStatus(request, jobId, env) {
   const auth = await verifyStudioUser(request, env);
   if (!auth.ok) return errorResponse(auth.error, auth.status);
@@ -646,6 +702,15 @@ export default {
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
 
+
+      if (path === "/api/v1/studio/films" && request.method === "POST") {
+        return await handleFilmSubmit(request, env);
+      }
+
+      const filmJobMatch = path.match(/^\/api\/v1\/studio\/films\/([^/]+)$/);
+      if (filmJobMatch && request.method === "GET") {
+        return await handleFilmStatus(request, decodeURIComponent(filmJobMatch[1]), env);
+      }
 
       if (path === "/api/v1/studio/music" && request.method === "POST") {
         return await handleStudioMedia(request, env, "music");
