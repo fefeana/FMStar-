@@ -638,6 +638,13 @@ async function handleFilmSubmit(request, env) {
 async function handleFilmStatus(request, jobId, env) {
   const auth = await verifyStudioUser(request, env);
   if (!auth.ok) return errorResponse(auth.error, auth.status);
+  if (env.FMSTAR_RENDER_URL && env.FMSTAR_RENDER_TOKEN) {
+    try {
+      await fetch(cleanUrl(env.FMSTAR_RENDER_URL) + "/api/v1/studio/render/heartbeat", {
+        headers: { "X-FMStar-Render-Token": env.FMSTAR_RENDER_TOKEN }
+      });
+    } catch { /* Status remains readable from Supabase if the renderer is sleeping. */ }
+  }
   try {
     const rows = await supabaseRequest(
       env,
