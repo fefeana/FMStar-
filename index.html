@@ -101,6 +101,23 @@
 </head>
 <body class="flex justify-center p-4 pb-10">
 
+    <section class="w-full max-w-[420px] mx-auto mb-4 p-4 rounded-2xl border border-cyan-400/30 bg-slate-950/90">
+        <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-bold text-cyan-200">🔐 حساب FMStar</h2>
+            <button id="fmstarSignOut" type="button" class="text-xs text-gray-400 underline hidden">تسجيل الخروج</button>
+        </div>
+        <p id="fmstarAuthStatus" class="text-xs text-gray-300 mb-3">سجّلي الدخول لحماية ميزانية التوليد وملفاتك.</p>
+        <div class="grid grid-cols-1 gap-2">
+            <input id="fmstarAuthEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"
+                class="w-full rounded-lg bg-white/5 border border-white/10 p-3 text-sm text-white">
+            <input id="fmstarAuthPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"
+                class="w-full rounded-lg bg-white/5 border border-white/10 p-3 text-sm text-white">
+            <div class="grid grid-cols-2 gap-2">
+                <button id="fmstarSignIn" type="button" class="rounded-lg bg-cyan-500/20 border border-cyan-400/40 p-2 text-sm text-cyan-100">دخول</button>
+                <button id="fmstarSignUp" type="button" class="rounded-lg bg-white/5 border border-white/10 p-2 text-sm text-gray-200">إنشاء حساب</button>
+            </div>
+        </div>
+    </section>
     <div class="w-full max-w-[420px]">
 
         <!-- الهيدر -->
@@ -461,7 +478,7 @@
             try {
                 const response = await fetch(window.fmstarApiUrl(endpoint), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', ...(await window.fmstarGetAuthHeaders()) },
                     body: JSON.stringify({
                         prompt: promptText,
                         duration_seconds: kind === 'music' ? 45 : undefined,
@@ -561,7 +578,7 @@
             try {
                 const response = await fetch(window.fmstarApiUrl('/api/v1/studio/plan'), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', ...(await window.fmstarGetAuthHeaders()) },
                     body: JSON.stringify({
                         prompt: promptText,
                         dialect: 'العربية الفصحى',
@@ -1044,6 +1061,103 @@
   import { generateStudioAudio } from "./studio-audio-bridge.js";
   window.generateStudioAudio = generateStudioAudio;
 </script>
+
+<script>
+(function () {
+    const SUPABASE_URL = 'https://aweubakanfgmmbrcedir.supabase.co';
+    // Publishable key: designed for public browser use. Never place sb_secret_ here.
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_NJoUqMLPw_uOWZSqmcjDDA_p-SWHkGd';
+    const STORAGE_KEY = 'fmstar_supabase_session_v1';
+
+    function readSession() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); }
+        catch { return null; }
+    }
+    function saveSession(session) {
+        if (session && session.access_token) {
+            const expiresAt = session.expires_at || Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...session, expires_at: expiresAt }));
+        } else {
+            localStorage.removeItem(STORAGE_KEY);
+        }
+    }
+    async function authRequest(path, body, accessToken) {
+        const headers = { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY };
+        if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
+        const response = await fetch(SUPABASE_URL + '/auth/v1/' + path, {
+            method: 'POST', headers, body: JSON.stringify(body || {})
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.msg || payload.message || payload.error_description || payload.error || 'تعذرت مصادقة Supabase');
+        return payload;
+    }
+    async function getSession() {
+        let session = readSession();
+        if (!session) return null;
+        if (Number(session.expires_at || 0) < Math.floor(Date.now() / 1000) + 90) {
+            if (!session.refresh_token) { saveSession(null); return null; }
+            try {
+                const refreshed = await authRequest('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+                saveSession(refreshed);
+                session = readSession();
+            } catch {
+                saveSession(null);
+                return null;
+            }
+        }
+        return session;
+    }
+    window.fmstarGetAuthHeaders = async function () {
+        const session = await getSession();
+        if (!session?.access_token) throw new Error('سجّلي الدخول إلى حساب FMStar أولاً.');
+        return { Authorization: 'Bearer ' + session.access_token };
+    };
+    async function updateStatus(message, signedIn) {
+        const status = document.getElementById('fmstarAuthStatus');
+        const signOut = document.getElementById('fmstarSignOut');
+        if (status) status.textContent = message;
+        if (signOut) signOut.classList.toggle('hidden', !signedIn);
+    }
+    async function refreshStatus() {
+        const session = await getSession();
+        await updateStatus(session?.user?.email ? 'تم تسجيل الدخول: ' + session.user.email : 'سجّلي الدخول لحماية ميزانية التوليد وملفاتك.', !!session);
+    }
+    document.getElementById('fmstarSignIn')?.addEventListener('click', async () => {
+        const email = document.getElementById('fmstarAuthEmail').value.trim();
+        const password = document.getElementById('fmstarAuthPassword').value;
+        if (!email || !password) return updateStatus('أدخلي البريد وكلمة المرور.', false);
+        try {
+            const session = await authRequest('token?grant_type=password', { email, password });
+            saveSession(session);
+            await refreshStatus();
+        } catch (error) { await updateStatus(error.message, false); }
+    });
+    document.getElementById('fmstarSignUp')?.addEventListener('click', async () => {
+        const email = document.getElementById('fmstarAuthEmail').value.trim();
+        const password = document.getElementById('fmstarAuthPassword').value;
+        if (!email || password.length < 8) return updateStatus('أدخلي البريد وكلمة مرور من 8 أحرف على الأقل.', false);
+        try {
+            const result = await authRequest('signup', { email, password });
+            if (result.access_token) {
+                saveSession(result);
+                await refreshStatus();
+            } else {
+                await updateStatus('تم إنشاء الطلب. افحصي بريدك لتأكيد الحساب ثم سجّلي الدخول.', false);
+            }
+        } catch (error) { await updateStatus(error.message, false); }
+    });
+    document.getElementById('fmstarSignOut')?.addEventListener('click', async () => {
+        const session = readSession();
+        try {
+            if (session?.access_token) await authRequest('logout', {}, session.access_token);
+        } catch {}
+        saveSession(null);
+        await refreshStatus();
+    });
+    refreshStatus();
+})();
+</script>
+
 </body>
 </html>
  + Number(job.cost.estimated_usd).toFixed(6));
