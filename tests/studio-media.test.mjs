@@ -25,7 +25,7 @@ test("video URL response is recognized as an actual artifact", () => {
   const result = extractMediaResult({
     data: [{ url: "https://cdn.example.test/clip.mp4", format: "mp4" }]
   }, "video");
-  assert.equal(result.state, "completed");
+  assert.equal(result.state, "artifact_returned_unverified");
   assert.equal(result.artifact.url, "https://cdn.example.test/clip.mp4");
   assert.equal(result.artifact.mime_type, "video/mp4");
 });
