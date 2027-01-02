@@ -60,13 +60,6 @@ export async function generateMedia(env, input, kind) {
     const duration = Number(input.duration_seconds);
     if (Number.isFinite(duration)) body.duration = Math.min(300, Math.max(5, Math.round(duration)));
     body.instrumental = Boolean(input.instrumental);
-    if (typeof input.lyrics === "string" && input.lyrics.trim()) body.lyrics = input.lyrics.trim().slice(0, 12000);
-  } else {
-    const duration = Number(input.duration_seconds);
-    if (Number.isFinite(duration)) body.duration = Math.min(20, Math.max(2, Math.round(duration)));
-    if (typeof input.image_url === "string" && /^https:\/\//i.test(input.image_url)) {
-      body.image_url = input.image_url;
-    }
   }
 
   const started = Date.now();
