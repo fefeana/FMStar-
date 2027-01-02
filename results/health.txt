@@ -1,6 +1,6 @@
-=== Sat Jan  2 00:59:29 UTC 2027 ===
+=== Sat Jan  2 01:25:09 UTC 2027 ===
 --- GET /health ---
-{"ok":true,"service":"fmstar-worker","config":{"supabase_url":true,"supabase_key":false,"omniroute_url":true,"omniroute_key":true,"kv":true}}
+{"ok":true,"service":"fmstar-worker","config":{"supabase_url":true,"supabase_key":true,"omniroute_url":true,"omniroute_key":false,"kv":true}}
 HTTP: 200
 
 --- GET / ---
@@ -8,6 +8,6 @@ HTTP: 200
 HTTP: 404
 
 --- POST /api/v1/studio/generate (قصيدة) ---
-{"ok":false,"error":"SUPABASE_SERVICE_KEY is not configured"}
+{"ok":false,"error":"Supabase HTTP 530: error code: 1016\n"}
 HTTP: 500
 no task_id found
