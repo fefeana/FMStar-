@@ -70,7 +70,7 @@ Management-only quota/usage endpoints may require a management-scoped key, separ
 
 ## 7. Real OmniRoute media calls (new in this branch)
 
-- `POST /api/v1/studio/music` calls OmniRoute `/v1/music/generations` with the operator-configured `OMNIROUTE_MUSIC_MODEL` and documented `prompt`, `duration`, and `instrumental` fields.
+- `POST /api/v1/studio/music` first writes original Arabic lyrics through OmniRoute chat (`model:auto`) unless the user supplied lyrics, then calls `/v1/music/generations` with the operator-configured `OMNIROUTE_MUSIC_MODEL`, prompt, duration, lyrics, and non-instrumental intent. Provider-specific support for lyrics/vocals still depends on the selected model/combo.
 - `POST /api/v1/studio/video` calls OmniRoute `/v1/videos/generations` with the operator-configured `OMNIROUTE_VIDEO_MODEL` and `prompt`.
 - Model IDs are not guessed or hardcoded. Named OmniRoute combos are allowed, so the gateway can choose among the combo's configured providers/models. Both variables must be set to a model ID or named combo enabled on this OmniRoute instance. The worker now reads the dedicated GET `/v1/music/generations` and GET `/v1/videos/generations` specialty catalogs and reports whether the configured values appear in those catalogs. OmniRoute enforces provider entitlement, quota, and budget. <Cite ref="turn656052view1" />
 - A provider response is accepted only when it contains a media URL, base64 media bytes, or a provider job ID. A job ID alone is returned as `provider_pending`, never marked complete.
