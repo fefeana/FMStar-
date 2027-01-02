@@ -38,5 +38,5 @@ grant all on public.fmstar_film_jobs to service_role;
 -- Create the private bucket only if it does not already exist.
 -- Existing bucket visibility is deliberately not changed by this migration.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('fmstar-videos', 'fmstar-videos', false, 3221225472, array['video/mp4'])
+values ('fmstar-videos', 'fmstar-videos', false, 52428800, array['video/mp4'])
 on conflict (id) do nothing;
