@@ -89,7 +89,7 @@ Management-only quota/usage endpoints may require a management-scoped key, separ
 
 The feature branch now contains the multi-scene orchestration, FFmpeg mux, MP4 verification, Supabase Storage upload, and owner-scoped job-status path. It is not yet production-ready until the manual setup and CI checks below succeed.
 
-- Provider-specific polling is not implemented. The selected OmniRoute video model/combo must return a direct HTTPS video URL or base64 artifact synchronously; an asynchronous-only provider response fails visibly rather than being marked complete.
+- Provider-specific polling is not implemented. OmniRoute's `/v1/videos/generations` handler may poll supported upstream providers internally; FMStar waits for that route to resolve and expects its normalized HTTPS video URL or base64 artifact. If OmniRoute times out or the configured provider cannot resolve to an artifact, the job fails visibly rather than being marked complete.
 - Render is currently the existing free web service with a daemon queue consumer. Keep the studio page open while polling so the authenticated heartbeat keeps the free service awake. This is not equivalent to a separately managed always-on background-worker service.
 - A Render process crash during an active upstream generation can leave a job in `processing`; the worker deliberately does not auto-retry billable calls. Recovery needs a reviewed provider idempotency/polling contract.
 - The MP4 output is normalized to 1280×720 at 30 fps and capped at 50 MB to fit the configured bucket upload limit. It is not a 1080p master export.
