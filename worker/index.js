@@ -435,7 +435,7 @@ async function handleStudioPlan(request, env) {
         : code === "provider_auth_blocked"
           ? "OmniRoute provider authentication needs attention."
           : String(error.message || "Studio planning failed").slice(0, 300);
-    return json({ ok: false, code, error: safeMessage }, status >= 400 && status < 600 ? status : 502);
+    return json({ ok: false, code, error: safeMessage, lyrics: typeof error.lyrics === "string" ? error.lyrics : null }, status >= 400 && status < 600 ? status : 502);
   }
 }
 
