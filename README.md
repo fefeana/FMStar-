@@ -62,7 +62,7 @@ alias fmstar-log='git log --oneline -5'
 Supabase MCP مضبوط على المشروع الحالي وبوضع read-only كبداية. راجع صلاحيات كل خادم قبل تفعيل عمليات الكتابة. لا تحفظ الرموز في المستودع.
 
 ## متغيرات Cloudflare
-**Variables:** `SUPABASE_URL`, `OMNIROUTE_URL`, `OMNIROUTE_MUSIC_MODEL`, `OMNIROUTE_VIDEO_MODEL`. يجب أن تكون قيم نماذج الوسائط بصيغة provider/model وأن تشير إلى نماذج مفعّلة فعلياً في OmniRoute. أمثلة الوثائق ليست توصية بمزود مجاني.
+**Variables:** `SUPABASE_URL`, `OMNIROUTE_URL`, `OMNIROUTE_MUSIC_MODEL`, `OMNIROUTE_VIDEO_MODEL`. يمكن أن تكون القيم نموذجاً مفعّلاً أو اسم combo مُعدّاً داخل OmniRoute؛ كتالوجا الموسيقى والفيديو يُقرآن من OmniRoute للتحقق. لا تختاري مزوداً مدفوعاً لمجرد ظهوره في أمثلة الوثائق.
 
 **Secrets:** `SUPABASE_SERVICE_KEY`, `OMNIROUTE_API_KEY`، و`HF_TOKEN` فقط إذا تطلب HF Space ذلك.
 
