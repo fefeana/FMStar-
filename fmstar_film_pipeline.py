@@ -229,8 +229,8 @@ def _download(url: str, target: Path, expected: str) -> int:
     return total
 
 
-def _generate_lyrics(prompt: str, dialect: str, mood: str) -> str:
-    payload, _ = _omni_post("/v1/chat/completions", {
+def _generate_lyrics(prompt: str, dialect: str, mood: str) -> dict[str, Any]:
+    payload, headers = _omni_post("/v1/chat/completions", {
         "model": "auto",
         "temperature": 0.8,
         "messages": [
@@ -241,7 +241,13 @@ def _generate_lyrics(prompt: str, dialect: str, mood: str) -> str:
     text = payload.get("choices", [{}])[0].get("message", {}).get("content")
     if not isinstance(text, str) or not text.strip():
         raise FilmPipelineError("OmniRoute did not return usable lyrics.")
-    return text.strip()[:12000]
+    return {
+        "text": text.strip()[:12000],
+        "model": headers.get("x-omniroute-model", "auto"),
+        "provider": headers.get("x-omniroute-provider"),
+        "estimated_usd": float(headers["x-omniroute-response-cost"]) if headers.get("x-omniroute-response-cost") else None,
+        "request_id": headers.get("x-omniroute-request-id"),
+    }
 
 
 def _save_media(payload: dict[str, Any], kind: str, target: Path) -> None:
@@ -271,7 +277,8 @@ def _generate_music(prompt: str, plan: dict[str, Any], target: Path) -> dict[str
     raw_plan = plan.get("plan") if isinstance(plan.get("plan"), dict) else plan
     dialect = str(raw_plan.get("dialect") or "العربية الفصحى")
     mood = str(raw_plan.get("mood") or raw_plan.get("genre") or "سينمائي")
-    lyrics = _generate_lyrics(prompt, dialect, mood)
+    lyrics_meta = _generate_lyrics(prompt, dialect, mood)
+    lyrics = lyrics_meta["text"]
     duration = sum(int(s["duration_seconds"]) for s in validate_film_plan(plan))
     payload, headers = _omni_post("/v1/music/generations", {
         "model": cfg["music_model"],
@@ -283,7 +290,11 @@ def _generate_music(prompt: str, plan: dict[str, Any], target: Path) -> dict[str
     })
     _save_media(payload, "audio", target)
     return {
-        "lyrics": lyrics, "source": "OmniRoute", "model": headers.get("x-omniroute-model", cfg["music_model"]),
+        "lyrics": lyrics,
+        "lyrics_model": lyrics_meta["model"],
+        "lyrics_provider": lyrics_meta["provider"],
+        "lyrics_estimated_usd": lyrics_meta["estimated_usd"],
+        "source": "OmniRoute", "model": headers.get("x-omniroute-model", cfg["music_model"]),
         "provider": headers.get("x-omniroute-provider"),
         "estimated_usd": float(headers["x-omniroute-response-cost"]) if headers.get("x-omniroute-response-cost") else None,
         "request_id": headers.get("x-omniroute-request-id"),
@@ -421,7 +432,7 @@ def _render_job(job_id: str) -> None:
                 raise FilmPipelineError("Final MP4 failed full decode verification: " + verify.stderr[-800:])
             _update_job(job_id, stage="upload", progress=92, scenes=scene_records)
             artifact = _upload_mp4(job, output)
-            cost_values = [item.get("estimated_usd") for item in completed_scenes] + [music_meta.get("estimated_usd")]
+            cost_values = [item.get("estimated_usd") for item in completed_scenes] + [music_meta.get("estimated_usd"), music_meta.get("lyrics_estimated_usd")]
             known_costs = [value for value in cost_values if isinstance(value, (int, float))]
             total_cost = sum(known_costs) if len(known_costs) == len(cost_values) else None
             _update_job(
