@@ -404,7 +404,7 @@ async function handleTaskStatus(taskId, env) {
 
 async function verifyStudioUser(request, env) {
   const authorization = request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return { ok: false, status: 401, error: "Sign in to FMStar before using paid studio generation." };
   const baseUrl = cleanUrl(env.SUPABASE_URL);
   const publishableKey = String(env.SUPABASE_PUBLISHABLE_KEY || "").trim();
