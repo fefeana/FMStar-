@@ -427,7 +427,7 @@ def _render_job(job_id: str) -> None:
             _update_job(
                 job_id, status="completed", stage="completed", progress=100,
                 scenes=completed_scenes, artifact=artifact,
-                music={key: value for key, value in music_meta.items() if key != "lyrics"},
+                music=music_meta,
                 cost={"estimated_usd": total_cost, "all_stages_reported": total_cost is not None, "source": "OmniRoute response headers"},
                 error_message=None,
             )
