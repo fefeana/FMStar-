@@ -181,6 +181,10 @@
                     class="w-full bg-[#8B5CF6]/10 border border-[#8B5CF6]/30 rounded-2xl p-4 text-white placeholder-gray-500 outline-none resize-none focus:border-[#8B5CF6]/70 focus:bg-[#8B5CF6]/15 transition-all text-sm leading-relaxed"
                     placeholder="اكتب فكرتك هنا... أغنية، قصيدة، أو فيديو"></textarea>
 
+                <input id="referenceImageUrl" type="url" maxlength="2000"
+                    class="w-full mt-3 bg-[#8B5CF6]/10 border border-[#8B5CF6]/30 rounded-xl p-3 text-white placeholder-gray-500 outline-none focus:border-[#8B5CF6]/70 text-xs"
+                    placeholder="رابط صورة مرجعية (اختياري — https://...)">
+
                 <button id="toggleEffects" class="w-full mt-4 flex justify-between items-center p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 transition-colors">
                     <div class="w-6 h-6 rounded-full border border-white/10 flex items-center justify-center">
                         <svg id="arrowIcon" class="w-3.5 h-3.5 text-gray-400 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -205,6 +209,12 @@
                 <button id="generateBtn" onclick="generateContent()" class="w-full mt-4 py-3.5 rounded-full border border-[#8B5CF6]/60 bg-[#8B5CF6]/10 text-white font-bold text-sm flex justify-center items-center gap-2 hover:bg-[#8B5CF6]/20 transition-all shadow-[0_0_20px_rgba(139,92,246,0.15)] active:scale-[0.98]">
                     <span id="btnText">توليد بالذكاء الاصطناعي ✨</span>
                 </button>
+
+                <button id="studioPlanBtn" type="button" onclick="generateStudioPlan()"
+                    class="w-full mt-3 py-3 rounded-full border border-[#00E5FF]/50 bg-[#00E5FF]/10 text-[#00E5FF] font-bold text-sm hover:bg-[#00E5FF]/20 transition-all">
+                    🎬 المخرج الذكي — إعداد خطة الفيلم
+                </button>
+                <div id="studioPlanBox" class="hidden mt-4 p-4 rounded-xl bg-black/60 border border-[#00E5FF]/40 text-sm leading-relaxed text-gray-200 max-h-[420px] overflow-y-auto"></div>
 
                 <div id="resultBox" class="hidden mt-4 p-4 rounded-xl bg-black/60 border border-[#00E5FF]/40 text-sm leading-loose text-gray-200 whitespace-pre-wrap max-h-60 overflow-y-auto overflow-x-hidden shadow-inner"></div>
 
@@ -421,6 +431,80 @@
 
         // Alias for backward compatibility
         const generateAI = generateContent;
+
+        // AI Director: create a real production plan through OmniRoute.
+        async function generateStudioPlan() {
+            const promptText = promptInput.value.trim();
+            if (!promptText) {
+                alert('اكتبي فكرة الأغنية أو الفيلم أولاً.');
+                return;
+            }
+            const btn = document.getElementById('studioPlanBtn');
+            const box = document.getElementById('studioPlanBox');
+            const imageUrl = document.getElementById('referenceImageUrl').value.trim();
+            const mood = Array.from(document.querySelectorAll('#effectsPanel .chip.active'))
+                .map(c => c.innerText).join('، ') || 'سينمائي';
+            btn.disabled = true;
+            btn.innerText = 'المخرج يكتب السيناريو ويخطط المشاهد…';
+            box.classList.remove('hidden');
+            box.innerText = 'جاري إعداد الرؤية الإبداعية وخطة المشاهد عبر OmniRoute…';
+            try {
+                const response = await fetch(window.fmstarApiUrl('/api/v1/studio/plan'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt: promptText,
+                        dialect: 'العربية الفصحى',
+                        mood,
+                        duration_minutes: 3,
+                        quality: '1080p',
+                        image_url: imageUrl || null
+                    })
+                });
+                const payload = await response.json();
+                if (!response.ok || !payload.ok || !payload.plan) {
+                    throw new Error(payload.error || 'تعذر إنشاء خطة الإنتاج');
+                }
+                const plan = payload.plan;
+                const title = document.createElement('h3');
+                title.className = 'text-lg font-bold text-[#00E5FF] mb-2';
+                title.textContent = plan.plan.title || 'خطة FMStar';
+                const logline = document.createElement('p');
+                logline.className = 'mb-3 text-gray-200';
+                logline.textContent = plan.plan.logline || '';
+                const scenesTitle = document.createElement('p');
+                scenesTitle.className = 'font-bold mb-2';
+                scenesTitle.textContent = 'المشاهد السينمائية';
+                const scenes = document.createElement('ol');
+                scenes.className = 'list-decimal pr-5 space-y-2';
+                (plan.plan.scenes || []).forEach(scene => {
+                    const item = document.createElement('li');
+                    const sceneName = scene.visual_description || scene.action || 'مشهد';
+                    item.textContent = (scene.duration_seconds ? scene.duration_seconds + ' ثانية — ' : '') + sceneName;
+                    scenes.appendChild(item);
+                });
+                const stagesTitle = document.createElement('p');
+                stagesTitle.className = 'font-bold mt-4 mb-2';
+                stagesTitle.textContent = 'مراحل فريق الإنتاج';
+                const stages = document.createElement('ul');
+                stages.className = 'space-y-1 text-xs text-gray-300';
+                (plan.stages || []).forEach(stage => {
+                    const item = document.createElement('li');
+                    item.textContent = '• ' + stage.label + ' — ' + (stage.status === 'queued' ? 'بانتظار التنفيذ' : stage.status);
+                    stages.appendChild(item);
+                });
+                const note = document.createElement('p');
+                note.className = 'mt-4 text-xs text-amber-300';
+                note.textContent = 'هذه خطة المخرج وذاكرة الاستمرارية. لم يتم توليد ملف صوت أو فيديو بعد؛ لن نعرض نتيجة وهمية.';
+                box.replaceChildren(title, logline, scenesTitle, scenes, stagesTitle, stages, note);
+            } catch (error) {
+                box.innerText = 'تعذر إعداد خطة الفيلم: ' + error.message;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🎬 المخرج الذكي — إعداد خطة الفيلم';
+            }
+        }
+
     </script>
 <script>
 (function() {
