@@ -597,7 +597,7 @@ export default {
         return await handleStudioMedia(request, env, "video");
       }
 
-      const mediaJobMatch = path.match(/^\\/api\\/v1\\/studio\\/media\\/([^/]+)$/);
+      const mediaJobMatch = path.match(/^\/api\/v1\/studio\/media\/([^/]+)$/);
       if (mediaJobMatch && request.method === "GET") {
         return await handleStudioMediaStatus(decodeURIComponent(mediaJobMatch[1]), env);
       }
