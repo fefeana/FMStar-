@@ -73,7 +73,16 @@ jobs:
           else
             echo "no task_id found" >> results/health.txt
           fi
+      - name: Evaluate Worker generation result
+        if: always()
+        run: |
+          if ! grep -q 'HTTP: 202' results/health.txt || ! grep -q '"task_id":"' results/health.txt; then
+            echo "Worker generation did not return HTTP 202 with task_id"
+            exit 1
+          fi
+          echo "Worker generation accepted and returned task_id"
       - name: Commit results
+        if: always()
         run: |
           git config user.name "FMStar Bot"
           git config user.email "bot@fmstar.local"
