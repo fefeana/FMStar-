@@ -1,4 +1,5 @@
 import { createStudioPlan } from "./studio-orchestrator.js";
+import { generateMedia } from "./media-orchestrator.js";
 
 /**
  * FMStar Worker — clean implementation
@@ -485,6 +486,72 @@ async function handleStudioCapabilities(env) {
   }
 }
 
+
+async function handleStudioMedia(request, env, kind) {
+  if (request.method !== "POST") return errorResponse("Method not allowed", 405);
+  let limit;
+  try {
+    limit = await checkRateLimit(request, env);
+  } catch (error) {
+    return errorResponse(error.message || "Rate limiter unavailable", 503);
+  }
+  if (!limit.allowed) {
+    return json({ ok: false, error: "Rate limit exceeded", retry_after: limit.reset }, 429);
+  }
+
+  let input;
+  try {
+    input = await request.json();
+  } catch {
+    return errorResponse("Request body must be valid JSON", 400);
+  }
+  if (!input || typeof input.prompt !== "string" || !input.prompt.trim()) {
+    return errorResponse("prompt is required", 400);
+  }
+  if (input.prompt.length > 6000) return errorResponse("prompt is too long", 413);
+  if (input.image_url && (typeof input.image_url !== "string" || !/^https:\\/\\//i.test(input.image_url))) {
+    return errorResponse("image_url must be an HTTPS URL", 400);
+  }
+
+  try {
+    const job = await generateMedia(env, input, kind);
+    if (env.FMSTAR_KV) {
+      const stored = { ...job, artifact: job.artifact && job.artifact.b64_json ? {
+        mime_type: job.artifact.mime_type,
+        format: job.artifact.format,
+        source: job.artifact.source,
+        delivery: "base64_returned_once"
+      } : job.artifact };
+      await env.FMSTAR_KV.put("fmstar:media-job:" + job.id, JSON.stringify(stored), { expirationTtl: 60 * 60 * 24 * 7 });
+    }
+    return json({
+      ok: true,
+      job,
+      message: job.state === "provider_pending"
+        ? "تم قبول الطلب لدى المزود؛ لم يصل الملف النهائي بعد."
+        : "أعاد OmniRoute مخرجاً إعلامياً. لم يتم بعد تجميعه في فيلم MP4 نهائي."
+    }, job.state === "provider_pending" ? 202 : 200);
+  } catch (error) {
+    const status = Number(error.status) || 502;
+    const code = error.code || "media_generation_failed";
+    const safeMessage = code === "budget_blocked"
+      ? "OmniRoute أوقف الطلب لأن الميزانية المضبوطة وصلت إلى حدها."
+      : code === "quota_blocked"
+        ? "حصة المزود في OmniRoute غير متاحة حالياً."
+        : code === "provider_auth_blocked"
+          ? "مصادقة المزود داخل OmniRoute تحتاج إلى مراجعة."
+          : String(error.message || "Media generation failed").slice(0, 300);
+    return json({ ok: false, code, error: safeMessage }, status >= 400 && status < 600 ? status : 502);
+  }
+}
+
+async function handleStudioMediaStatus(jobId, env) {
+  if (!env.FMSTAR_KV) return errorResponse("Media job storage is unavailable", 503);
+  const raw = await env.FMSTAR_KV.get("fmstar:media-job:" + jobId);
+  if (!raw) return errorResponse("Media job not found or expired", 404);
+  return json({ ok: true, job: JSON.parse(raw) });
+}
+
 async function handleHealth(env) {
   return json({
     ok: true,
@@ -520,6 +587,20 @@ export default {
 
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
+
+
+      if (path === "/api/v1/studio/music" && request.method === "POST") {
+        return await handleStudioMedia(request, env, "music");
+      }
+
+      if (path === "/api/v1/studio/video" && request.method === "POST") {
+        return await handleStudioMedia(request, env, "video");
+      }
+
+      const mediaJobMatch = path.match(/^\\/api\\/v1\\/studio\\/media\\/([^/]+)$/);
+      if (mediaJobMatch && request.method === "GET") {
+        return await handleStudioMediaStatus(decodeURIComponent(mediaJobMatch[1]), env);
+      }
 
       if (path === "/api/v1/studio/capabilities" && request.method === "GET") {
         return await handleStudioCapabilities(env);
