@@ -39,7 +39,7 @@ def _config() -> dict[str, str]:
     return {
         "supabase_url": os.getenv("SUPABASE_URL", "").rstrip("/"),
         "supabase_key": os.getenv("SUPABASE_SERVICE_KEY", "").strip(),
-        "omni_url": (os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_URL") or "").rstrip("/"),
+        "omni_url": (os.getenv("OMNIROUTE_BASE_URL") or os.getenv("OMNIROUTE_URL") or "").rstrip("/").removesuffix("/v1"),
         "omni_key": os.getenv("OMNIROUTE_API_KEY", "").strip(),
         "music_model": os.getenv("OMNIROUTE_MUSIC_MODEL", "").strip(),
         "video_model": os.getenv("OMNIROUTE_VIDEO_MODEL", "").strip(),
@@ -266,7 +266,7 @@ def _generate_music(prompt: str, plan: dict[str, Any], target: Path) -> dict[str
     mood = str(raw_plan.get("mood") or raw_plan.get("genre") or "سينمائي")
     lyrics = _generate_lyrics(prompt, dialect, mood)
     duration = sum(int(s["duration_seconds"]) for s in validate_film_plan(plan))
-    payload, _ = _omni_post("/v1/music/generations", {
+    payload, headers = _omni_post("/v1/music/generations", {
         "model": cfg["music_model"],
         "prompt": f"{mood} cinematic soundtrack. {prompt}\nاستخدم الكلمات التالية في الغناء:\n{lyrics}",
         "lyrics": lyrics,
@@ -275,7 +275,12 @@ def _generate_music(prompt: str, plan: dict[str, Any], target: Path) -> dict[str
         "is_instrumental": False,
     })
     _save_media(payload, "audio", target)
-    return {"lyrics": lyrics, "source": "OmniRoute", "model": cfg["music_model"]}
+    return {
+        "lyrics": lyrics, "source": "OmniRoute", "model": headers.get("x-omniroute-model", cfg["music_model"]),
+        "provider": headers.get("x-omniroute-provider"),
+        "estimated_usd": float(headers["x-omniroute-response-cost"]) if headers.get("x-omniroute-response-cost") else None,
+        "request_id": headers.get("x-omniroute-request-id"),
+    }
 
 
 def _generate_scene(scene: dict[str, Any], plan: dict[str, Any], target: Path) -> dict[str, Any]:
@@ -295,7 +300,7 @@ def _generate_scene(scene: dict[str, Any], plan: dict[str, Any], target: Path) -
         "Transition intention: " + str(scene.get("transition") or "clean cut"),
         "No subtitles, no logos, no watermarks.",
     ])
-    payload, _ = _omni_post("/v1/videos/generations", {
+    payload, headers = _omni_post("/v1/videos/generations", {
         "model": cfg["video_model"],
         "prompt": prompt,
         "duration": int(scene["duration_seconds"]),
@@ -306,7 +311,13 @@ def _generate_scene(scene: dict[str, Any], plan: dict[str, Any], target: Path) -
         raise FilmPipelineError(
             f"Scene {scene['scene_number']}: {exc} OmniRoute/provider asynchronous polling must be configured before this provider can be used."
         ) from exc
-    return {"scene_number": scene["scene_number"], "source": "OmniRoute", "model": cfg["video_model"]}
+    return {
+        "scene_number": scene["scene_number"], "status": "completed", "source": "OmniRoute",
+        "model": headers.get("x-omniroute-model", cfg["video_model"]),
+        "provider": headers.get("x-omniroute-provider"),
+        "estimated_usd": float(headers["x-omniroute-response-cost"]) if headers.get("x-omniroute-response-cost") else None,
+        "request_id": headers.get("x-omniroute-request-id"),
+    }
 
 
 def _upload_mp4(job: dict[str, Any], file_path: Path) -> dict[str, Any]:
@@ -369,7 +380,7 @@ def _render_job(job_id: str) -> None:
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
             for index, scene in enumerate(scenes, start=1):
                 source = work / f"scene-{index:02d}-source.mp4"
-                _generate_scene(scene, plan, source)
+                scene_meta = _generate_scene(scene, plan, source)
                 normalized_path = work / f"scene-{index:02d}.mp4"
                 command = [
                     ffmpeg, "-hide_banner", "-y", "-i", str(source),
@@ -381,7 +392,7 @@ def _render_job(job_id: str) -> None:
                 if run.returncode != 0 or not normalized_path.exists() or normalized_path.stat().st_size < 1024:
                     raise FilmPipelineError(f"FFmpeg could not normalize scene {index}: {run.stderr[-500:]}")
                 normalized.append(normalized_path)
-                completed_scenes.append({"scene_number": index, "status": "completed"})
+                completed_scenes.append(scene_meta)
                 progress = 10 + int(75 * index / len(scenes))
                 _update_job(job_id, stage="video_scenes", progress=progress, scenes=completed_scenes)
             concat_file = work / "concat.txt"
@@ -399,10 +410,14 @@ def _render_job(job_id: str) -> None:
                 raise FilmPipelineError("Final MP4 failed full decode verification: " + verify.stderr[-800:])
             _update_job(job_id, stage="upload", progress=92, scenes=completed_scenes)
             artifact = _upload_mp4(job, output)
+            cost_values = [item.get("estimated_usd") for item in completed_scenes] + [music_meta.get("estimated_usd")]
+            known_costs = [value for value in cost_values if isinstance(value, (int, float))]
+            total_cost = sum(known_costs) if len(known_costs) == len(cost_values) else None
             _update_job(
                 job_id, status="completed", stage="completed", progress=100,
                 scenes=completed_scenes, artifact=artifact,
-                music={"lyrics": music_meta["lyrics"], "source": music_meta["source"], "model": music_meta["model"]},
+                music={key: value for key, value in music_meta.items() if key != "lyrics"},
+                cost={"estimated_usd": total_cost, "all_stages_reported": total_cost is not None, "source": "OmniRoute response headers"},
                 error_message=None,
             )
     except Exception as exc:
