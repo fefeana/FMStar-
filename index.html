@@ -470,7 +470,17 @@
                 });
                 const result = await response.json();
                 if (!response.ok || !result.ok) {
-                    throw new Error(result.error || ('HTTP ' + response.status));
+                    box.replaceChildren();
+                    const errorLine = document.createElement('p');
+                    errorLine.textContent = result.error || ('HTTP ' + response.status);
+                    box.appendChild(errorLine);
+                    if (result.lyrics) {
+                        const lyrics = document.createElement('pre');
+                        lyrics.className = 'mt-3 p-3 rounded-lg bg-black/50 whitespace-pre-wrap text-sm';
+                        lyrics.textContent = result.lyrics;
+                        box.appendChild(lyrics);
+                    }
+                    return;
                 }
                 const job = result.job || {};
                 box.replaceChildren();
