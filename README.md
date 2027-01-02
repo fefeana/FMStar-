@@ -8,7 +8,7 @@
 - **OmniRoute**: بوابة الذكاء الاصطناعي الوحيدة لمهام النص والشعر والأغاني.
 - **Supabase**: تخزين مهام التوليد في `fmstar_tasks`.
 - **Cloudflare KV**: rate limiting عبر `FMSTAR_KV`.
-- **الموسيقى والفيديو**: تمت إضافة كتابة كلمات عربية أصلية عبر OmniRoute ثم استدعاء توليد الموسيقى، إضافة إلى استدعاء توليد لقطة فيديو عبر OmniRoute، مع إرجاع رابط/بيانات الملف أو حالة انتظار المزود. لا يزال تنزيل الملفات المستضافة، متابعة معرفات المزود، وتجميع عدة لقطات إلى MP4 نهائي غير مكتمل.
+- **خط إنتاج الفيلم**: تمت إضافة طابور مهام دائم في Supabase، عامل إنتاج متسلسل في Render، توليد مشهد لكل لقطة في السيناريو عبر OmniRoute، توليد موسيقى وكلمات أصلية، تنزيل الأصول، توحيد المشاهد بواسطة FFmpeg، دمج الصوت، فحص فك ترميز MP4، ورفعه إلى Supabase Storage برابط موقّع لمدة 7 أيام. يحتاج التشغيل إلى تطبيق migration وضبط الأسرار والمتغيرات الموضحة أدناه.
 - **AI Studio Orchestrator v1**: مخطط المخرج الإبداعي، ذاكرة الاستمرارية في KV، مراحل الإنتاج، وفحص أولي لبيانات ملفات الوسائط.
 
 ## روابط التشغيل
@@ -62,11 +62,15 @@ alias fmstar-log='git log --oneline -5'
 Supabase MCP مضبوط على المشروع الحالي وبوضع read-only كبداية. راجع صلاحيات كل خادم قبل تفعيل عمليات الكتابة. لا تحفظ الرموز في المستودع.
 
 ## متغيرات Cloudflare
-**Variables:** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (public), `OMNIROUTE_URL`, `OMNIROUTE_MUSIC_MODEL`, `OMNIROUTE_VIDEO_MODEL`. يمكن أن تكون القيم نموذجاً مفعّلاً أو اسم combo مُعدّاً داخل OmniRoute؛ كتالوجا الموسيقى والفيديو يُقرآن من OmniRoute للتحقق. لا تختاري مزوداً مدفوعاً لمجرد ظهوره في أمثلة الوثائق.
+**Cloudflare Worker variables:** `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (public), `OMNIROUTE_URL`, `OMNIROUTE_MUSIC_MODEL`, `OMNIROUTE_VIDEO_MODEL`, `FMSTAR_RENDER_URL` (actual Render backend URL). يمكن أن تكون القيم نموذجاً مفعّلاً أو اسم combo مُعدّاً داخل OmniRoute؛ كتالوجا الموسيقى والفيديو يُقرآن من OmniRoute للتحقق. لا تختاري مزوداً مدفوعاً لمجرد ظهوره في أمثلة الوثائق.
 
-**Secrets:** `SUPABASE_SERVICE_KEY`, `OMNIROUTE_API_KEY`، و`HF_TOKEN` فقط إذا تطلب HF Space ذلك.
+**Cloudflare Worker secrets:** `SUPABASE_SERVICE_KEY`, `OMNIROUTE_API_KEY`, `FMSTAR_RENDER_TOKEN`.
+
+**Render backend variables/secrets:** `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `FMSTAR_RENDER_TOKEN`, `OMNIROUTE_BASE_URL`, `OMNIROUTE_API_KEY`, `OMNIROUTE_MUSIC_MODEL`, `OMNIROUTE_VIDEO_MODEL`, `SUPABASE_FILM_BUCKET=fmstar-videos`.
 
 **KV Binding:** `FMSTAR_KV`.
+
+**Database setup:** Review and manually apply `supabase/migrations/202701020001_fmstar_film_jobs.sql` before submitting a full-film job.
 
 ## API سريع
 إنشاء مهمة شعر:
