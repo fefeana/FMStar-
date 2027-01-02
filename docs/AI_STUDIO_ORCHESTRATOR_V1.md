@@ -62,6 +62,13 @@ The artifact descriptor validator rejects missing artifacts, non-HTTPS URLs, inc
 - Returns the available model IDs and routing policy.
 - It explicitly does not claim that the model catalog proves media-provider availability or remaining quota.
 
+## Authentication and ownership
+
+- The studio UI signs users in through Supabase Auth using the public publishable key; no secret/service key is sent to the browser.
+- The Worker validates every plan/music/video request with `GET /auth/v1/user` using the publishable key plus the caller's Bearer access token. Missing, expired, invalid, or anonymous sessions are rejected.
+- Plan manifests and media-job records are bound to the verified Supabase user ID. The media status endpoint returns 404 when a different user requests another user's job.
+- Set `SUPABASE_PUBLISHABLE_KEY` in the Worker variables. The public key is also embedded in the browser login panel; the secret key remains server-side only.
+
 ## Budget behavior
 
 Video requests do not require a per-request owner approval. The operating model is automatic routing through OmniRoute. To guarantee zero spend, configure the OmniRoute API key and routing combo/provider policy to use only free or subscription quota and set its own budget/token limits. Do not rely on model names or a `$0` telemetry estimate alone: OmniRoute documents that cost is an estimate and an unpriced model can also show zero.
@@ -93,6 +100,8 @@ These require provider response contracts, storage configuration, durable stage 
 ## Media model configuration
 
 Set these non-secret Cloudflare Worker variables only after confirming the model IDs enabled in the user's own OmniRoute dashboard:
+
+- `SUPABASE_PUBLISHABLE_KEY` (public key; required for Auth verification)
 
 - `OMNIROUTE_MUSIC_MODEL` (provider-prefixed music model)
 - `OMNIROUTE_VIDEO_MODEL` (provider-prefixed video model)
