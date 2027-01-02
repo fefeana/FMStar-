@@ -229,6 +229,13 @@ def _download(url: str, target: Path, expected: str) -> int:
     return total
 
 
+def _response_cost(headers: dict[str, str]) -> float | None:
+    try:
+        return _response_cost(headers)
+    except (TypeError, ValueError):
+        return None
+
+
 def _generate_lyrics(prompt: str, dialect: str, mood: str) -> dict[str, Any]:
     payload, headers = _omni_post("/v1/chat/completions", {
         "model": "auto",
@@ -380,14 +387,16 @@ def _upload_mp4(job: dict[str, Any], file_path: Path) -> dict[str, Any]:
 
 
 def _render_job(job_id: str) -> None:
-    job = _get_job(job_id)
-    plan = job.get("plan") or {}
-    scenes = validate_film_plan(plan)
-    raw_plan = plan.get("plan") if isinstance(plan.get("plan"), dict) else plan
-    prompt = str(raw_plan.get("logline") or raw_plan.get("title") or "FMStar cinematic film")
     completed_scenes = []
-    scene_records = [{"scene_number": s["scene_number"], "status": "queued"} for s in scenes]
+    scene_records = []
+    scenes = []
     try:
+        job = _get_job(job_id)
+        plan = job.get("plan") or {}
+        scenes = validate_film_plan(plan)
+        raw_plan = plan.get("plan") if isinstance(plan.get("plan"), dict) else plan
+        prompt = str(raw_plan.get("logline") or raw_plan.get("title") or "FMStar cinematic film")
+        scene_records = [{"scene_number": s["scene_number"], "status": "queued"} for s in scenes]
         _update_job(job_id, status="processing", stage="music", progress=2, error_message=None)
         with tempfile.TemporaryDirectory(prefix="fmstar-film-") as temp_dir:
             work = Path(temp_dir)
@@ -443,7 +452,7 @@ def _render_job(job_id: str) -> None:
                 error_message=None,
             )
     except Exception as exc:
-        _update_job(job_id, status="failed", stage="failed", progress=0 if not completed_scenes else 10 + int(75 * len(completed_scenes) / len(scenes)), scenes=scene_records, error_message=str(exc)[:1000])
+        _update_job(job_id, status="failed", stage="failed", progress=0 if not scenes else (10 + int(75 * len(completed_scenes) / len(scenes))), scenes=scene_records, error_message=str(exc)[:1000])
 
 
 def _claim_next_job() -> dict[str, Any] | None:
