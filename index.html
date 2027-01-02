@@ -560,6 +560,83 @@
                     cost.className = 'mt-2 text-xs text-gray-400';
                     cost.textContent = 'تكلفة OmniRoute المبلّغ عنها: ' +
                         (job.cost.estimated_usd === null ? 'غير متاحة' : '
+        async function startStudioFilm(planId, button) {
+            const box = document.getElementById('studioMediaBox');
+            box.classList.remove('hidden');
+            button.disabled = true;
+            button.textContent = '⏳ جاري إدخال الفيلم إلى طابور الإنتاج…';
+            try {
+                const submit = await fetch(window.fmstarApiUrl('/api/v1/studio/films'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(await window.fmstarGetAuthHeaders()) },
+                    body: JSON.stringify({ plan_id: planId })
+                });
+                const accepted = await submit.json();
+                if (!submit.ok || !accepted.ok || !accepted.job?.id) {
+                    throw new Error(accepted.error || 'تعذر بدء إنتاج الفيلم');
+                }
+                const jobId = accepted.job.id;
+                box.replaceChildren();
+                const status = document.createElement('p');
+                status.className = 'font-semibold text-cyan-200';
+                const progress = document.createElement('progress');
+                progress.max = 100;
+                progress.value = 0;
+                progress.className = 'w-full mt-3';
+                const details = document.createElement('p');
+                details.className = 'text-xs text-gray-300 mt-2';
+                box.append(status, progress, details);
+                const startedAt = Date.now();
+                while (Date.now() - startedAt < 45 * 60 * 1000) {
+                    const response = await fetch(window.fmstarApiUrl('/api/v1/studio/films/' + encodeURIComponent(jobId)), {
+                        headers: await window.fmstarGetAuthHeaders(),
+                        cache: 'no-store'
+                    });
+                    const payload = await response.json();
+                    if (!response.ok || !payload.ok || !payload.job) {
+                        throw new Error(payload.error || 'تعذر قراءة حالة إنتاج الفيلم');
+                    }
+                    const job = payload.job;
+                    progress.value = Number(job.progress) || 0;
+                    status.textContent = '🎬 ' + (job.title || 'فيلم FMStar') + ' — ' + progress.value + '%';
+                    details.textContent = 'المرحلة: ' + (job.stage || job.status) + ' | المشاهد المكتملة: ' +
+                        ((job.scenes || []).filter(x => x.status === 'completed').length) + ' / ' + (job.scenes || []).length;
+                    if (job.status === 'completed' && job.artifact?.url) {
+                        const video = document.createElement('video');
+                        video.controls = true;
+                        video.playsInline = true;
+                        video.src = job.artifact.url;
+                        video.className = 'w-full rounded-xl mt-3';
+                        const download = document.createElement('a');
+                        download.href = job.artifact.url;
+                        download.target = '_blank';
+                        download.rel = 'noopener noreferrer';
+                        download.textContent = '⬇ تنزيل فيلم MP4 النهائي';
+                        download.className = 'block mt-3 underline text-cyan-300 font-bold';
+                        const info = document.createElement('p');
+                        info.className = 'text-xs text-gray-400 mt-2';
+                        info.textContent = 'MP4 تم دمجه والتحقق من فك ترميزه. رابط التنزيل صالح لمدة 7 أيام.';
+                        box.append(video, download, info);
+                        status.textContent = '✅ اكتمل الفيلم النهائي';
+                        button.textContent = 'تم إنتاج الفيلم';
+                        return;
+                    }
+                    if (job.status === 'failed') {
+                        throw new Error(job.error_message || 'فشل أحد مراحل الإنتاج');
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 7000));
+                }
+                throw new Error('ما زال الإنتاج جارياً. أعيدي فتح الاستوديو لمتابعة المهمة؛ لن نعيد إرسال طلبات التوليد.');
+            } catch (error) {
+                const message = document.createElement('p');
+                message.className = 'text-amber-200 mt-2';
+                message.textContent = 'تعذر إكمال الفيلم: ' + error.message;
+                box.appendChild(message);
+                button.disabled = false;
+                button.textContent = 'إعادة متابعة / بدء إنتاج الفيلم';
+            }
+        }
+
         async function generateStudioPlan() {
             const promptText = promptInput.value.trim();
             if (!promptText) {
@@ -621,9 +698,14 @@
                     stages.appendChild(item);
                 });
                 const note = document.createElement('p');
-                note.className = 'mt-4 text-xs text-amber-300';
-                note.textContent = 'هذه خطة المخرج وذاكرة الاستمرارية. لم يتم توليد ملف صوت أو فيديو بعد؛ لن نعرض نتيجة وهمية.';
-                box.replaceChildren(title, logline, scenesTitle, scenes, stagesTitle, stages, note);
+                note.className = 'mt-4 text-xs text-gray-300';
+                note.textContent = 'الخطة جاهزة. ابدئي الإنتاج لإنتاج كل مشهد بالتتابع، وتوليد الموسيقى، ثم دمجها والتحقق من MP4 النهائي.';
+                const filmButton = document.createElement('button');
+                filmButton.type = 'button';
+                filmButton.className = 'mt-4 w-full rounded-xl bg-cyan-500/20 border border-cyan-400/50 p-3 font-bold text-cyan-100';
+                filmButton.textContent = '🎬 ابدئي إنتاج الفيلم الكامل';
+                filmButton.addEventListener('click', () => startStudioFilm(plan.id, filmButton));
+                box.replaceChildren(title, logline, scenesTitle, scenes, stagesTitle, stages, note, filmButton);
             } catch (error) {
                 box.innerText = 'تعذر إعداد خطة الفيلم: ' + error.message;
             } finally {
