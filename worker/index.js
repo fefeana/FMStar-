@@ -38,13 +38,22 @@ function supabaseHeaders(env, prefer = "return=representation") {
   if (!env.SUPABASE_SERVICE_KEY) {
     throw new Error("SUPABASE_SERVICE_KEY is not configured");
   }
-  return {
-    apikey: env.SUPABASE_SERVICE_KEY,
-    Authorization: "Bearer " + env.SUPABASE_SERVICE_KEY,
+  const apiKey = String(env.SUPABASE_SERVICE_KEY).trim();
+  const headers = {
+    apikey: apiKey,
     "Content-Type": "application/json",
     Accept: "application/json",
     Prefer: prefer
   };
+
+  // New Supabase sb_secret_* keys are opaque API keys, not JWTs.
+  // Send them only via apikey; Authorization: Bearer is for JWTs.
+  // Keep the Bearer header for legacy service_role JWT keys.
+  if (!apiKey.startsWith("sb_secret_")) {
+    headers.Authorization = "Bearer " + apiKey;
+  }
+
+  return headers;
 }
 
 async function supabaseRequest(env, path, options = {}) {
