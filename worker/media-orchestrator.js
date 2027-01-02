@@ -19,15 +19,16 @@ export function extractMediaResult(payload, kind) {
   const base64 = first?.b64_json || payload?.b64_json || null;
   const format = first?.format || payload?.format || null;
   const providerJobId = first?.id || first?.task_id || payload?.id || payload?.task_id || null;
-  const mimeType = kind === "video"
-    ? (format === "mp4" ? "video/mp4" : "video/mp4")
-    : (format === "wav" ? "audio/wav" : "audio/mpeg");
+  const declaredMime = String(first?.mime_type || payload?.mime_type || "").toLowerCase();
+  const formatMime = ({ mp3: "audio/mpeg", wav: "audio/wav", mp4: "video/mp4", webm: "video/webm" })[String(format || "").toLowerCase()] || null;
+  const urlMime = typeof url === "string" && /\\.mp4(?:$|[?#])/i.test(url) ? "video/mp4" : null;
+  const mimeType = declaredMime || formatMime || urlMime || null;
 
   if (typeof url === "string" && /^https:\/\//i.test(url)) {
-    return { state: "completed", artifact: { url, mime_type: mimeType, format, source: "omniroute" }, provider_job_id: providerJobId };
+    return { state: "artifact_returned_unverified", artifact: { url, mime_type: mimeType, format, source: "omniroute" }, provider_job_id: providerJobId };
   }
   if (typeof base64 === "string" && base64.length > 0) {
-    return { state: "completed", artifact: { b64_json: base64, mime_type: mimeType, format, source: "omniroute" }, provider_job_id: providerJobId };
+    return { state: "artifact_returned_unverified", artifact: { b64_json: base64, mime_type: mimeType, format, source: "omniroute" }, provider_job_id: providerJobId };
   }
   if (providerJobId) {
     return { state: "provider_pending", artifact: null, provider_job_id: String(providerJobId) };
@@ -113,6 +114,6 @@ export async function generateMedia(env, input, kind) {
     },
     note: result.state === "provider_pending"
       ? "The provider accepted the request. Polling is not exposed until this OmniRoute deployment documents a provider-specific status contract."
-      : "Provider returned a media artifact descriptor. The file must still be downloaded and validated before final export."
+      : "Provider returned a media artifact reference. The file has not yet been downloaded, decoded, or verified for final export."
   };
 }
