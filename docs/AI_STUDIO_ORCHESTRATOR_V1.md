@@ -68,16 +68,36 @@ Video requests do not require a per-request owner approval. The operating model 
 
 Management-only quota/usage endpoints may require a management-scoped key, separate from the normal inference API key. FMStar must not expose management credentials in the browser.
 
+## 7. Real OmniRoute media calls (new in this branch)
+
+- `POST /api/v1/studio/music` calls OmniRoute `/v1/music/generations` with the operator-configured `OMNIROUTE_MUSIC_MODEL` and documented `prompt`, `duration`, and `instrumental` fields.
+- `POST /api/v1/studio/video` calls OmniRoute `/v1/videos/generations` with the operator-configured `OMNIROUTE_VIDEO_MODEL` and `prompt`.
+- Model IDs are not guessed or hardcoded. Both variables must be set to a provider-prefixed model enabled on this OmniRoute instance. OmniRoute enforces provider entitlement, quota, and budget. <Cite ref="turn656052view1" />
+- A provider response is accepted only when it contains a media URL, base64 media bytes, or a provider job ID. A job ID alone is returned as `provider_pending`, never marked complete.
+- The UI exposes separate real music and single-video-shot actions and displays returned audio/video media or the upstream pending state.
+- Media request failures preserve budget (402), quota (429), auth, and provider availability classifications. FMStar does not retry against another provider.
+- `GET /api/v1/studio/media/:id` returns stored job metadata. It does not poll upstream providers because the provider-specific status contract has not yet been verified for this OmniRoute deployment.
+
 ## Explicitly not completed in v1
 
 The following are not claimed as implemented:
-- Actual sung vocal generation and music-file storage.
-- Actual video generation, long-running job polling, clip download, and MP4 assembly.
+- Durable storage/download of media bytes or external media URLs; the current music base64 response is delivered once to the browser.
+- Provider-specific long-running job polling and recovery for pending video/music jobs.
+- Multi-shot video generation, clip download, audio/video muxing, and final MP4 assembly.
 - Persistent stage updates after each media provider finishes.
 - Authenticated per-user creative memory and task ownership.
 - Media decode/codec validation and signed download URLs.
 
 These require provider response contracts, storage configuration, durable stage persistence, and authorization. The current `fmstar_tasks` schema does not yet establish all those fields. They must be added through a reviewed Supabase migration before enabling a full production pipeline.
+
+## Media model configuration
+
+Set these non-secret Cloudflare Worker variables only after confirming the model IDs enabled in the user's own OmniRoute dashboard:
+
+- `OMNIROUTE_MUSIC_MODEL` (provider-prefixed music model)
+- `OMNIROUTE_VIDEO_MODEL` (provider-prefixed video model)
+
+Do not set a model merely because it appears in public examples. OmniRoute's configured API-key budget and provider quota remain the authority. No live generation request was sent during implementation, to avoid triggering a billable media job.
 
 ## Tests
 
