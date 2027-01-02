@@ -401,8 +401,39 @@ async function handleTaskStatus(taskId, env) {
   }
 }
 
+
+async function verifyStudioUser(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  if (!match) return { ok: false, status: 401, error: "Sign in to FMStar before using paid studio generation." };
+  const baseUrl = cleanUrl(env.SUPABASE_URL);
+  const publishableKey = String(env.SUPABASE_PUBLISHABLE_KEY || "").trim();
+  if (!baseUrl || !publishableKey) {
+    return { ok: false, status: 503, error: "Supabase Auth is not configured on this Worker." };
+  }
+  try {
+    const response = await fetch(baseUrl + "/auth/v1/user", {
+      method: "GET",
+      headers: {
+        apikey: publishableKey,
+        Authorization: "Bearer " + match[1]
+      }
+    });
+    if (!response.ok) return { ok: false, status: 401, error: "Your FMStar session is invalid or expired. Sign in again." };
+    const user = await response.json();
+    if (!user || typeof user.id !== "string") {
+      return { ok: false, status: 401, error: "Supabase Auth did not return a verified user." };
+    }
+    return { ok: true, userId: user.id };
+  } catch {
+    return { ok: false, status: 503, error: "Could not verify your FMStar session with Supabase Auth." };
+  }
+}
+
 async function handleStudioPlan(request, env) {
   if (request.method !== "POST") return errorResponse("Method not allowed", 405);
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
   let limit;
   try {
     limit = await checkRateLimit(request, env);
@@ -423,7 +454,7 @@ async function handleStudioPlan(request, env) {
   }
   if (input.prompt.length > 6000) return errorResponse("prompt is too long", 413);
   try {
-    const plan = await createStudioPlan(env, input);
+    const plan = await createStudioPlan(env, input, auth.userId);
     return json({ ok: true, plan }, 201);
   } catch (error) {
     const status = Number(error.status) || 502;
@@ -501,6 +532,8 @@ async function handleStudioCapabilities(env) {
 
 async function handleStudioMedia(request, env, kind) {
   if (request.method !== "POST") return errorResponse("Method not allowed", 405);
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
   let limit;
   try {
     limit = await checkRateLimit(request, env);
@@ -528,7 +561,7 @@ async function handleStudioMedia(request, env, kind) {
   try {
     const job = await generateMedia(env, input, kind);
     if (env.FMSTAR_KV) {
-      const stored = { ...job, artifact: job.artifact && job.artifact.b64_json ? {
+      const stored = { ...job, owner_id: auth.userId, artifact: job.artifact && job.artifact.b64_json ? {
         mime_type: job.artifact.mime_type,
         format: job.artifact.format,
         source: job.artifact.source,
@@ -562,11 +595,16 @@ async function handleStudioMedia(request, env, kind) {
   }
 }
 
-async function handleStudioMediaStatus(jobId, env) {
+async function handleStudioMediaStatus(request, jobId, env) {
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
   if (!env.FMSTAR_KV) return errorResponse("Media job storage is unavailable", 503);
   const raw = await env.FMSTAR_KV.get("fmstar:media-job:" + jobId);
   if (!raw) return errorResponse("Media job not found or expired", 404);
-  return json({ ok: true, job: JSON.parse(raw) });
+  const job = JSON.parse(raw);
+  if (job.owner_id !== auth.userId) return errorResponse("Media job not found", 404);
+  delete job.owner_id;
+  return json({ ok: true, job });
 }
 
 async function handleHealth(env) {
@@ -616,7 +654,7 @@ export default {
 
       const mediaJobMatch = path.match(/^\/api\/v1\/studio\/media\/([^/]+)$/);
       if (mediaJobMatch && request.method === "GET") {
-        return await handleStudioMediaStatus(decodeURIComponent(mediaJobMatch[1]), env);
+        return await handleStudioMediaStatus(request, decodeURIComponent(mediaJobMatch[1]), env);
       }
 
       if (path === "/api/v1/studio/capabilities" && request.method === "GET") {
