@@ -16,6 +16,8 @@ import secrets
 import sys
 import gzip
 
+from fmstar_film_pipeline import submit_film_job, start_film_pipeline_worker, internal_token_valid
+
 try:
     _FILE_DIR = os.path.dirname(os.path.abspath(__file__))
     _PARENT_DIR = os.path.dirname(_FILE_DIR)
@@ -376,6 +378,24 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed_post_path = urllib.parse.urlparse(self.path).path
+        if parsed_post_path == "/api/v1/studio/render/submit":
+            if not internal_token_valid(self.headers.get("X-FMStar-Render-Token", "")):
+                self._send_json(401, {"ok": False, "error": "Unauthorized renderer request"})
+                return
+            content_length, len_err = self._safe_content_length(max_bytes=1048576)
+            if len_err:
+                self._send_json(413, {"ok": False, "error": len_err})
+                return
+            try:
+                raw = self.rfile.read(content_length) if content_length else b"{}"
+                payload = json.loads(raw.decode("utf-8"))
+                if not isinstance(payload, dict):
+                    raise ValueError("JSON object required")
+                job = submit_film_job(payload.get("owner_id"), payload.get("plan"))
+                self._send_json(202, {"ok": True, "job": job})
+            except Exception as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)[:400]})
+            return
         if parsed_post_path in ("/api/v1/studio/generate", "/api/v1/tasks", "/api/v1/bridge/run"):
             try:
                 if not check_rate_limit(self._get_client_ip(), limit=20, window_seconds=60):
@@ -1032,6 +1052,13 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             pass
 
     def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/v1/studio/render/heartbeat":
+            if not internal_token_valid(self.headers.get("X-FMStar-Render-Token", "")):
+                self._send_json(401, {"ok": False, "error": "Unauthorized renderer heartbeat"})
+            else:
+                self._send_json(200, {"ok": True, "service": "fmstar-film-renderer"})
+            return
         try:
             parsed = urllib.parse.urlparse(self.path)
             path_only = parsed.path
@@ -1433,6 +1460,7 @@ def run_cli_anything_agent(agent: str, prompt: str, model: str | None = None, ac
 
 
 if __name__ == '__main__':
+    start_film_pipeline_worker()
     os.makedirs('outputs', exist_ok=True)
     os.makedirs('static/outputs', exist_ok=True)
     os.makedirs('fmstar-project/static/outputs', exist_ok=True)

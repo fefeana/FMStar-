@@ -6,7 +6,7 @@
   const saved = (window.localStorage && localStorage.getItem("FMSTAR_API_BASE_URL")) || "";
   const host = window.location.hostname || "";
   const isLocalOrSameHost = ["localhost", "127.0.0.1", "fmstar-ai-studio.onrender.com"].includes(host);
-  const resolvedBase = window.FMSTAR_API_BASE_URL || window.API_BASE_URL || saved || (isLocalOrSameHost ? "" : "https://fmstar-ai-studio.onrender.com");
+  const resolvedBase = window.FMSTAR_API_BASE_URL || window.API_BASE_URL || saved || (isLocalOrSameHost ? "" : "https://fmstar-claude.samanatalie3.workers.dev");
   window.FMSTAR_API_BASE_URL = resolvedBase;
   window.API_BASE_URL = resolvedBase;
   window.fmstarApiUrl = function(endpointPath) {
@@ -99,8 +99,25 @@
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
-<body class="flex justify-center p-4 pb-10">
+<body class="flex flex-col items-center p-4 pb-10">
 
+    <section class="w-full max-w-[420px] mx-auto mb-4 p-4 rounded-2xl border border-cyan-400/30 bg-slate-950/90">
+        <div class="flex items-center justify-between mb-2">
+            <h2 class="text-sm font-bold text-cyan-200">🔐 حساب FMStar</h2>
+            <button id="fmstarSignOut" type="button" class="text-xs text-gray-400 underline hidden">تسجيل الخروج</button>
+        </div>
+        <p id="fmstarAuthStatus" class="text-xs text-gray-300 mb-3">سجّلي الدخول لحماية ميزانية التوليد وملفاتك.</p>
+        <div class="grid grid-cols-1 gap-2">
+            <input id="fmstarAuthEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"
+                class="w-full rounded-lg bg-white/5 border border-white/10 p-3 text-sm text-white">
+            <input id="fmstarAuthPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"
+                class="w-full rounded-lg bg-white/5 border border-white/10 p-3 text-sm text-white">
+            <div class="grid grid-cols-2 gap-2">
+                <button id="fmstarSignIn" type="button" class="rounded-lg bg-cyan-500/20 border border-cyan-400/40 p-2 text-sm text-cyan-100">دخول</button>
+                <button id="fmstarSignUp" type="button" class="rounded-lg bg-white/5 border border-white/10 p-2 text-sm text-gray-200">إنشاء حساب</button>
+            </div>
+        </div>
+    </section>
     <div class="w-full max-w-[420px]">
 
         <!-- الهيدر -->
@@ -181,6 +198,10 @@
                     class="w-full bg-[#8B5CF6]/10 border border-[#8B5CF6]/30 rounded-2xl p-4 text-white placeholder-gray-500 outline-none resize-none focus:border-[#8B5CF6]/70 focus:bg-[#8B5CF6]/15 transition-all text-sm leading-relaxed"
                     placeholder="اكتب فكرتك هنا... أغنية، قصيدة، أو فيديو"></textarea>
 
+                <input id="referenceImageUrl" type="url" maxlength="2000"
+                    class="w-full mt-3 bg-[#8B5CF6]/10 border border-[#8B5CF6]/30 rounded-xl p-3 text-white placeholder-gray-500 outline-none focus:border-[#8B5CF6]/70 text-xs"
+                    placeholder="رابط صورة مرجعية (اختياري — https://...)">
+
                 <button id="toggleEffects" class="w-full mt-4 flex justify-between items-center p-3.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 transition-colors">
                     <div class="w-6 h-6 rounded-full border border-white/10 flex items-center justify-center">
                         <svg id="arrowIcon" class="w-3.5 h-3.5 text-gray-400 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -205,6 +226,23 @@
                 <button id="generateBtn" onclick="generateContent()" class="w-full mt-4 py-3.5 rounded-full border border-[#8B5CF6]/60 bg-[#8B5CF6]/10 text-white font-bold text-sm flex justify-center items-center gap-2 hover:bg-[#8B5CF6]/20 transition-all shadow-[0_0_20px_rgba(139,92,246,0.15)] active:scale-[0.98]">
                     <span id="btnText">توليد بالذكاء الاصطناعي ✨</span>
                 </button>
+
+                <button id="studioPlanBtn" type="button" onclick="generateStudioPlan()"
+                    class="w-full mt-3 py-3 rounded-full border border-[#00E5FF]/50 bg-[#00E5FF]/10 text-[#00E5FF] font-bold text-sm hover:bg-[#00E5FF]/20 transition-all">
+                    🎬 المخرج الذكي — إعداد خطة الفيلم
+                </button>
+                <div id="studioPlanBox" class="hidden mt-4 p-4 rounded-xl bg-black/60 border border-[#00E5FF]/40 text-sm leading-relaxed text-gray-200 max-h-[420px] overflow-y-auto"></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+                    <button id="studioMusicBtn" type="button" onclick="generateStudioMedia('music')"
+                        class="py-3 rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/10 text-fuchsia-200 font-bold text-sm hover:bg-fuchsia-500/20">
+                        🎵 إنتاج موسيقى وغناء فعلي
+                    </button>
+                    <button id="studioVideoBtn" type="button" onclick="generateStudioMedia('video')"
+                        class="py-3 rounded-xl border border-violet-400/50 bg-violet-500/10 text-violet-200 font-bold text-sm hover:bg-violet-500/20">
+                        🎥 إنتاج لقطة فيديو فعلية
+                    </button>
+                </div>
+                <div id="studioMediaBox" class="hidden mt-3 p-4 rounded-xl bg-black/60 border border-fuchsia-400/30 text-sm leading-relaxed text-gray-200"></div>
 
                 <div id="resultBox" class="hidden mt-4 p-4 rounded-xl bg-black/60 border border-[#00E5FF]/40 text-sm leading-loose text-gray-200 whitespace-pre-wrap max-h-60 overflow-y-auto overflow-x-hidden shadow-inner"></div>
 
@@ -421,6 +459,2031 @@
 
         // Alias for backward compatibility
         const generateAI = generateContent;
+
+
+        async function generateStudioMedia(kind) {
+            const promptText = promptInput.value.trim();
+            if (!promptText) {
+                alert('اكتبي فكرة العمل أولاً.');
+                return;
+            }
+            const button = document.getElementById(kind === 'music' ? 'studioMusicBtn' : 'studioVideoBtn');
+            const box = document.getElementById('studioMediaBox');
+            const endpoint = kind === 'music' ? '/api/v1/studio/music' : '/api/v1/studio/video';
+            button.disabled = true;
+            box.classList.remove('hidden');
+            box.textContent = kind === 'music'
+                ? '⏳ يتم إرسال طلب إنتاج الموسيقى إلى OmniRoute…'
+                : '⏳ يتم إرسال طلب إنتاج لقطة الفيديو إلى OmniRoute…';
+            try {
+                const response = await fetch(window.fmstarApiUrl(endpoint), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(await window.fmstarGetAuthHeaders()) },
+                    body: JSON.stringify({
+                        prompt: promptText,
+                        duration_seconds: kind === 'music' ? 45 : undefined,
+                        instrumental: false
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) {
+                    box.replaceChildren();
+                    const errorLine = document.createElement('p');
+                    errorLine.textContent = result.error || ('HTTP ' + response.status);
+                    box.appendChild(errorLine);
+                    if (result.lyrics) {
+                        const lyrics = document.createElement('pre');
+                        lyrics.className = 'mt-3 p-3 rounded-lg bg-black/50 whitespace-pre-wrap text-sm';
+                        lyrics.textContent = result.lyrics;
+                        box.appendChild(lyrics);
+                    }
+                    return;
+                }
+                const job = result.job || {};
+                box.replaceChildren();
+                const status = document.createElement('p');
+                status.textContent = job.state === 'provider_pending'
+                    ? '⏳ المزود قبل الطلب، لكن الملف لم يصل بعد. معرّف المزود: ' + (job.provider_job_id || 'غير متاح')
+                    : '✅ أعاد OmniRoute مخرجاً إعلامياً. النموذج: ' + (job.routing?.model || 'غير محدد');
+                box.appendChild(status);
+                if (job.lyrics) {
+                    const lyricsTitle = document.createElement('p');
+                    lyricsTitle.className = 'mt-3 font-bold text-fuchsia-200';
+                    lyricsTitle.textContent = 'كلمات الأغنية الأصلية';
+                    const lyricsEl = document.createElement('pre');
+                    lyricsEl.className = 'mt-1 p-3 rounded-lg bg-black/50 whitespace-pre-wrap text-sm';
+                    lyricsEl.textContent = job.lyrics;
+                    box.append(lyricsTitle, lyricsEl);
+                }
+                if (job.persistence_warning) {
+                    const warning = document.createElement('p');
+                    warning.className = 'mt-2 text-xs text-amber-200';
+                    warning.textContent = job.persistence_warning;
+                    box.appendChild(warning);
+                }
+                if (job.artifact?.url) {
+                    const media = document.createElement(kind === 'video' ? 'video' : 'audio');
+                    media.controls = true;
+                    media.src = job.artifact.url;
+                    media.style.width = '100%';
+                    media.style.maxHeight = '360px';
+                    box.appendChild(media);
+                    const link = document.createElement('a');
+                    link.href = job.artifact.url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.textContent = 'فتح الملف الناتج';
+                    link.className = 'block mt-2 underline text-cyan-300';
+                    box.appendChild(link);
+                } else if (job.artifact?.b64_json) {
+                    const media = document.createElement(kind === 'video' ? 'video' : 'audio');
+                    media.controls = true;
+                    media.src = 'data:' + (job.artifact.mime_type || (kind === 'video' ? 'video/mp4' : 'audio/mpeg')) + ';base64,' + job.artifact.b64_json;
+                    media.style.width = '100%';
+                    media.style.maxHeight = '360px';
+                    box.appendChild(media);
+                    const download = document.createElement('a');
+                    download.href = media.src;
+                    download.download = kind === 'video' ? 'fmstar-clip.mp4' : 'fmstar-music.mp3';
+                    download.textContent = 'تنزيل الملف الناتج';
+                    download.className = 'block mt-2 underline text-cyan-300';
+                    box.appendChild(download);
+                }
+                const note = document.createElement('p');
+                note.className = 'mt-3 text-xs text-amber-200';
+                note.textContent = kind === 'video'
+                    ? 'هذه لقطة فيديو منفردة وليست بعدُ فيلم MP4 مركباً مع الموسيقى. تجميع المشاهد والمكساج والتخزين النهائي ما زال يحتاج مرحلة الرندر والتحقق.'
+                    : 'هذا ملف موسيقى من المزود. مزج المشاهد وتجميع الفيديو النهائي مرحلة مستقلة.';
+                box.appendChild(note);
+                if (job.cost) {
+                    const cost = document.createElement('p');
+                    cost.className = 'mt-2 text-xs text-gray-400';
+                    cost.textContent = 'تكلفة OmniRoute المبلّغ عنها: ' +
+                        (job.cost.estimated_usd === null ? 'غير متاحة' : '
+        async function startStudioFilm(planId, button, existingJobId) {
+            const box = document.getElementById('studioMediaBox');
+            box.classList.remove('hidden');
+            button.disabled = true;
+            let jobId = existingJobId || null;
+            button.textContent = jobId ? '⏳ استئناف متابعة الإنتاج…' : '⏳ جاري إدخال الفيلم إلى طابور الإنتاج…';
+            try {
+                if (!jobId) {
+                    const submit = await fetch(window.fmstarApiUrl('/api/v1/studio/films'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...(await window.fmstarGetAuthHeaders()) },
+                        body: JSON.stringify({ plan_id: planId })
+                    });
+                    const accepted = await submit.json();
+                    if (!submit.ok || !accepted.ok || !accepted.job?.id) {
+                        throw new Error(accepted.error || 'تعذر بدء إنتاج الفيلم');
+                    }
+                    jobId = accepted.job.id;
+                }
+                box.replaceChildren();
+                const status = document.createElement('p');
+                status.className = 'font-semibold text-cyan-200';
+                const progress = document.createElement('progress');
+                progress.max = 100;
+                progress.value = 0;
+                progress.className = 'w-full mt-3';
+                const details = document.createElement('p');
+                details.className = 'text-xs text-gray-300 mt-2';
+                box.append(status, progress, details);
+                const startedAt = Date.now();
+                while (Date.now() - startedAt < 45 * 60 * 1000) {
+                    const response = await fetch(window.fmstarApiUrl('/api/v1/studio/films/' + encodeURIComponent(jobId)), {
+                        headers: await window.fmstarGetAuthHeaders(),
+                        cache: 'no-store'
+                    });
+                    const payload = await response.json();
+                    if (!response.ok || !payload.ok || !payload.job) {
+                        throw new Error(payload.error || 'تعذر قراءة حالة إنتاج الفيلم');
+                    }
+                    const job = payload.job;
+                    progress.value = Number(job.progress) || 0;
+                    status.textContent = '🎬 ' + (job.title || 'فيلم FMStar') + ' — ' + progress.value + '%';
+                    details.textContent = 'المرحلة: ' + (job.stage || job.status) + ' | المشاهد المكتملة: ' +
+                        ((job.scenes || []).filter(x => x.status === 'completed').length) + ' / ' + (job.scenes || []).length;
+                    if (job.status === 'completed' && job.artifact?.url) {
+                        const video = document.createElement('video');
+                        video.controls = true;
+                        video.playsInline = true;
+                        video.src = job.artifact.url;
+                        video.className = 'w-full rounded-xl mt-3';
+                        const download = document.createElement('a');
+                        download.href = job.artifact.url;
+                        download.target = '_blank';
+                        download.rel = 'noopener noreferrer';
+                        download.textContent = '⬇ تنزيل فيلم MP4 النهائي';
+                        download.className = 'block mt-3 underline text-cyan-300 font-bold';
+                        const info = document.createElement('p');
+                        info.className = 'text-xs text-gray-400 mt-2';
+                        info.textContent = 'MP4 تم دمجه والتحقق من فك ترميزه. رابط التنزيل صالح لمدة 7 أيام.';
+                        const cost = document.createElement('p');
+                        cost.className = 'text-xs text-gray-400 mt-1';
+                        cost.textContent = job.cost?.estimated_usd == null
+                            ? 'تقدير تكلفة بعض المراحل غير متاح من OmniRoute.'
+                            : 'تقدير OmniRoute المبلّغ عنه (ليس فاتورة): 
+                        status.textContent = '✅ اكتمل الفيلم النهائي';
+                        button.textContent = 'تم إنتاج الفيلم';
+                        return;
+                    }
+                    if (job.status === 'failed') {
+                        throw new Error(job.error_message || 'فشل أحد مراحل الإنتاج');
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 7000));
+                }
+                throw new Error('ما زال الإنتاج جارياً. يمكنك متابعة المهمة لاحقاً دون إعادة إرسال طلبات التوليد.');
+            } catch (error) {
+                const message = document.createElement('p');
+                message.className = 'text-amber-200 mt-2';
+                message.textContent = 'تعذر إكمال المتابعة: ' + error.message;
+                box.appendChild(message);
+                button.disabled = false;
+                button.textContent = jobId ? 'متابعة المهمة الحالية' : 'بدء إنتاج الفيلم';
+                button.onclick = () => startStudioFilm(planId, button, jobId);
+            }
+        }
+
+        async function generateStudioPlan() {
+            const promptText = promptInput.value.trim();
+            if (!promptText) {
+                alert('اكتبي فكرة الأغنية أو الفيلم أولاً.');
+                return;
+            }
+            const btn = document.getElementById('studioPlanBtn');
+            const box = document.getElementById('studioPlanBox');
+            const imageUrl = document.getElementById('referenceImageUrl').value.trim();
+            const mood = Array.from(document.querySelectorAll('#effectsPanel .chip.active'))
+                .map(c => c.innerText).join('، ') || 'سينمائي';
+            btn.disabled = true;
+            btn.innerText = 'المخرج يكتب السيناريو ويخطط المشاهد…';
+            box.classList.remove('hidden');
+            box.innerText = 'جاري إعداد الرؤية الإبداعية وخطة المشاهد عبر OmniRoute…';
+            try {
+                const response = await fetch(window.fmstarApiUrl('/api/v1/studio/plan'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(await window.fmstarGetAuthHeaders()) },
+                    body: JSON.stringify({
+                        prompt: promptText,
+                        dialect: 'العربية الفصحى',
+                        mood,
+                        duration_minutes: 3,
+                        quality: '1080p',
+                        image_url: imageUrl || null
+                    })
+                });
+                const payload = await response.json();
+                if (!response.ok || !payload.ok || !payload.plan) {
+                    throw new Error(payload.error || 'تعذر إنشاء خطة الإنتاج');
+                }
+                const plan = payload.plan;
+                const title = document.createElement('h3');
+                title.className = 'text-lg font-bold text-[#00E5FF] mb-2';
+                title.textContent = plan.plan.title || 'خطة FMStar';
+                const logline = document.createElement('p');
+                logline.className = 'mb-3 text-gray-200';
+                logline.textContent = plan.plan.logline || '';
+                const scenesTitle = document.createElement('p');
+                scenesTitle.className = 'font-bold mb-2';
+                scenesTitle.textContent = 'المشاهد السينمائية';
+                const scenes = document.createElement('ol');
+                scenes.className = 'list-decimal pr-5 space-y-2';
+                (plan.plan.scenes || []).forEach(scene => {
+                    const item = document.createElement('li');
+                    const sceneName = scene.visual_description || scene.action || 'مشهد';
+                    item.textContent = (scene.duration_seconds ? scene.duration_seconds + ' ثانية — ' : '') + sceneName;
+                    scenes.appendChild(item);
+                });
+                const stagesTitle = document.createElement('p');
+                stagesTitle.className = 'font-bold mt-4 mb-2';
+                stagesTitle.textContent = 'مراحل فريق الإنتاج';
+                const stages = document.createElement('ul');
+                stages.className = 'space-y-1 text-xs text-gray-300';
+                (plan.stages || []).forEach(stage => {
+                    const item = document.createElement('li');
+                    item.textContent = '• ' + stage.label + ' — ' + (stage.status === 'queued' ? 'بانتظار التنفيذ' : stage.status);
+                    stages.appendChild(item);
+                });
+                const note = document.createElement('p');
+                note.className = 'mt-4 text-xs text-gray-300';
+                note.textContent = 'الخطة جاهزة. ابدئي الإنتاج لإنتاج كل مشهد بالتتابع، وتوليد الموسيقى، ثم دمجها والتحقق من MP4 النهائي.';
+                const filmButton = document.createElement('button');
+                filmButton.type = 'button';
+                filmButton.className = 'mt-4 w-full rounded-xl bg-cyan-500/20 border border-cyan-400/50 p-3 font-bold text-cyan-100';
+                filmButton.textContent = '🎬 ابدئي إنتاج الفيلم الكامل';
+                filmButton.onclick = () => startStudioFilm(plan.id, filmButton);
+                box.replaceChildren(title, logline, scenesTitle, scenes, stagesTitle, stages, note, filmButton);
+            } catch (error) {
+                box.innerText = 'تعذر إعداد خطة الفيلم: ' + error.message;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🎬 المخرج الذكي — إعداد خطة الفيلم';
+            }
+        }
+
+    </script>
+<script>
+(function() {
+  if (window.fmstarStudioEngine) return;
+
+  const CACHE_PREFIX = "fmstar_studio_cache_v1:";
+
+  function getCache(key) {
+    try {
+      const raw = localStorage.getItem(CACHE_PREFIX + key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (Date.now() - parsed.ts > 1000 * 60 * 30) {
+        localStorage.removeItem(CACHE_PREFIX + key);
+        return null;
+      }
+      return parsed.value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setCache(key, value) {
+    try {
+      localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), value }));
+    } catch (_) {}
+  }
+
+  function recordTelemetry(eventType, detail) {
+    try {
+      const logKey = "fmstar_studio_telemetry";
+      const current = JSON.parse(localStorage.getItem(logKey) || "[]");
+      current.push({ at: new Date().toISOString(), eventType, detail });
+      localStorage.setItem(logKey, JSON.stringify(current.slice(-40)));
+    } catch (_) {}
+  }
+
+  async function fetchWithSelfHeal(url, payload, retries = 1, timeoutMs = 20000) {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller ? controller.signal : undefined
+        });
+        if (res.ok) {
+          return await res.json();
+        }
+        lastErr = new Error("HTTP " + res.status);
+        recordTelemetry("retry_http", { url, attempt, status: res.status });
+      } catch (err) {
+        lastErr = err;
+        recordTelemetry("retry_network", { url, attempt, error: String(err) });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    throw lastErr || new Error("Request failed");
+  }
+
+  window.fmstarStudioEngine = {
+    _referenceImage: null,
+    setReferenceImage(dataUrl) {
+      this._referenceImage = dataUrl || null;
+      recordTelemetry("reference_image_set", { hasImage: Boolean(this._referenceImage) });
+    },
+    async run(payload, options = {}) {
+      const endpoints = options.endpoints || ["/api/v1/studio/generate", "/api/generate"];
+      const reqPayload = Object.assign({}, payload || {});
+      if (!reqPayload.reference_image && (this._referenceImage || window.fmstarReferenceImageData)) {
+        reqPayload.reference_image = this._referenceImage || window.fmstarReferenceImageData;
+      }
+      const cacheKey = JSON.stringify({ endpoints, payload: reqPayload });
+      const cached = getCache(cacheKey);
+      if (cached && !options.bypassCache) {
+        recordTelemetry("cache_hit", { endpoints: endpoints[0] });
+        return Object.assign({ _fromCache: true }, cached);
+      }
+
+      for (const ep of endpoints) {
+        try {
+          const baseUrl = typeof window.fmstarApiUrl === "function" ? window.fmstarApiUrl(ep) : ep;
+          const data = await fetchWithSelfHeal(baseUrl, reqPayload, 1, options.timeoutMs || 20000);
+          if (data && data.ok !== false && !data.degraded) {
+            setCache(cacheKey, data);
+          }
+          recordTelemetry("success", { endpoint: ep });
+          return data;
+        } catch (err) {
+          recordTelemetry("endpoint_fallback", { endpoint: ep, error: String(err) });
+        }
+      }
+
+      const fallbackResult = {
+        ok: false,
+        selfHealed: true,
+        preview: "تم تفعيل وضع الشفاء الذاتي مؤقتاً: تعذر الوصول إلى نقاط التوليد الحالية، يُرجى التحقق من اتصال السيرفر أو إعادة المحاولة."
+      };
+      recordTelemetry("all_endpoints_failed", {});
+      return fallbackResult;
+    },
+    getTelemetry() {
+      try {
+        return JSON.parse(localStorage.getItem("fmstar_studio_telemetry") || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+  };
+})();
+</script>
+<script>
+(function() {
+  function isSafeMediaUrl(url) {
+    return typeof url === "string" && (/^https?:\/\//i.test(url) || url.startsWith("/") || url.startsWith("blob:"));
+  }
+
+  window.fmstarGenerateAndPreview = async function(payload = {}, options = {}) {
+    const previewEl = options.previewSelector
+      ? document.querySelector(options.previewSelector)
+      : document.getElementById(options.previewId || "fmstar-studio-preview");
+    const downloadEl = options.downloadSelector
+      ? document.querySelector(options.downloadSelector)
+      : document.getElementById(options.downloadBtnId || "fmstar-download-btn");
+
+    if (downloadEl) {
+      downloadEl.setAttribute("disabled", "disabled");
+      downloadEl.disabled = true;
+      downloadEl.dataset.ready = "0";
+      delete downloadEl.dataset.audioUrl;
+    }
+    if (previewEl) {
+      previewEl.textContent = "⏳ جاري التوليد وتجهيز المعاينة داخل الاستوديو...";
+    }
+
+    const body = Object.assign({ source: "fmstar-studio", preview_first: true }, payload || {});
+    const engine = window.fmstarStudioEngine;
+    const result = engine
+      ? await engine.run(body, options)
+      : { ok: false, selfHealed: true, preview: "محرك الاستوديو غير مهيأ بعد." };
+
+    const previewText = result.preview || result.poem || result.result || result.structured_script || result.text || result.output || JSON.stringify(result, null, 2);
+    if (previewEl) {
+      previewEl.textContent = "";
+      const textNode = document.createElement("div");
+      textNode.textContent = String(previewText);
+      previewEl.appendChild(textNode);
+
+      const mediaUrl = result.audio_url || result.url || result.output_url;
+      if (isSafeMediaUrl(mediaUrl)) {
+        const resolvedMedia = mediaUrl.startsWith("/") && typeof window.fmstarApiUrl === "function"
+          ? window.fmstarApiUrl(mediaUrl)
+          : mediaUrl;
+        const audioEl = document.createElement("audio");
+        audioEl.controls = true;
+        audioEl.src = resolvedMedia;
+        audioEl.style.marginTop = "8px";
+        audioEl.style.width = "100%";
+        previewEl.appendChild(audioEl);
+        if (downloadEl) {
+          downloadEl.dataset.audioUrl = resolvedMedia;
+        }
+      }
+    }
+
+    const hasPreview = Boolean(previewText && !result.selfHealed && result.ok !== false);
+    if (downloadEl && hasPreview) {
+      downloadEl.removeAttribute("disabled");
+      downloadEl.disabled = false;
+      downloadEl.dataset.ready = "1";
+      downloadEl.dataset.previewText = String(previewText);
+      downloadEl.dataset.payload = JSON.stringify(result);
+    }
+
+    return result;
+  };
+})();
+</script>
+<script>
+(function() {
+  if (window.fmstarWireStudioUI) return;
+
+  function ensureStudioBar() {
+    if (document.getElementById("fmstar-live-studio-dock")) return;
+    const dock = document.createElement("section");
+    dock.id = "fmstar-live-studio-dock";
+    dock.setAttribute("aria-label", "معاينة وتوليد الاستوديو");
+    dock.style.cssText = [
+      "position:fixed",
+      "bottom:14px",
+      "left:14px",
+      "right:14px",
+      "z-index:9999",
+      "background:rgba(15,18,28,0.94)",
+      "color:#f8fafc",
+      "border:1px solid rgba(255,255,255,0.14)",
+      "border-radius:14px",
+      "padding:10px 12px",
+      "box-shadow:0 10px 30px rgba(0,0,0,0.35)",
+      "backdrop-filter:blur(8px)",
+      "font-family:inherit"
+    ].join(";");
+
+    dock.innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="fmstar-agent-select" aria-label="اختيار الوكيل"
+          style="padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:#090b12;color:#e2e8f0;font-size:12px;">
+          <option value="auto">CLI-Anything (تلقائي)</option>
+          <option value="claude">Claude</option>
+          <option value="gemini">Gemini</option>
+          <option value="chatgpt">ChatGPT</option>
+        </select>
+        <input id="fmstar-live-prompt" type="text" placeholder="اكتبي فكرة قصيدة أو أغنية أو مقطع للمعاينة السريعة..."
+          style="flex:1;min-width:190px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:#090b12;color:#fff;font-size:13px;" />
+        <button id="fmstar-live-gen-btn" type="button"
+          style="padding:8px 14px;border-radius:10px;border:none;background:#6366f1;color:#fff;font-weight:700;cursor:pointer;font-size:13px;">
+          توليد ومعاينة
+        </button>
+        <button id="fmstar-live-audio-btn" type="button"
+          style="padding:8px 14px;border-radius:10px;border:1px solid rgba(250,204,21,0.45);background:#7e22ce;color:#fff;font-weight:700;cursor:pointer;font-size:13px;">
+          توليد صوت
+        </button>
+        <button id="fmstar-live-dl-btn" type="button" disabled data-ready="0"
+          style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:#1e293b;color:#cbd5e1;cursor:pointer;font-size:13px;">
+          تنزيل النتيجة
+        </button>
+        <label for="fmstar-ref-image-input" id="fmstar-ref-image-label"
+          style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;border:1px solid rgba(192,132,252,0.45);background:rgba(59,7,100,0.45);color:#f3e8ff;font-size:12px;">
+          <span>إضافة صورة مرجعية</span>
+        </label>
+        <input id="fmstar-ref-image-input" type="file" accept="image/*" style="display:none;" />
+      </div>
+      <pre id="fmstar-live-preview"
+        style="margin:8px 0 0;max-height:130px;overflow:auto;white-space:pre-wrap;background:#07090f;padding:8px 10px;border-radius:10px;font-size:12px;color:#e2e8f0;">جاهز للمعاينة داخل الاستوديو قبل التنزيل.</pre>
+    `;
+
+    document.body.appendChild(dock);
+
+    const inputEl = document.getElementById("fmstar-live-prompt");
+    const genBtn = document.getElementById("fmstar-live-gen-btn");
+    const dlBtn = document.getElementById("fmstar-live-dl-btn");
+    const refInput = document.getElementById("fmstar-ref-image-input");
+    const refLabel = document.getElementById("fmstar-ref-image-label");
+
+    window.fmstarReferenceImageData = window.fmstarReferenceImageData || null;
+    window.fmstarHandleRefImage = function(input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        window.fmstarReferenceImageData = e.target.result;
+        if (window.fmstarStudioEngine && typeof window.fmstarStudioEngine.setReferenceImage === "function") {
+          window.fmstarStudioEngine.setReferenceImage(window.fmstarReferenceImageData);
+        }
+        if (refLabel) {
+          refLabel.textContent = "✅ صورة مرجعية: " + file.name;
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+
+    if (refInput) {
+      refInput.addEventListener("change", function() {
+        window.fmstarHandleRefImage(refInput);
+      });
+    }
+
+    const agentEl = document.getElementById("fmstar-agent-select");
+    if (genBtn) {
+      genBtn.addEventListener("click", async () => {
+        const promptVal = (inputEl && inputEl.value ? inputEl.value : "").trim() || "مقطع شعري قصير عن الإبداع والضوء";
+        const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
+        if (typeof window.fmstarGenerateAndPreview === "function") {
+          await window.fmstarGenerateAndPreview(
+            { prompt: promptVal, agent: agentVal },
+            {
+              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
+              previewSelector: "#fmstar-live-preview",
+              downloadSelector: "#fmstar-live-dl-btn"
+            }
+          );
+        }
+      });
+    }
+
+    const audioBtn = document.getElementById("fmstar-live-audio-btn");
+    const previewBox = document.getElementById("fmstar-live-preview");
+    if (audioBtn) {
+      audioBtn.addEventListener("click", async () => {
+        const promptVal = (inputEl && inputEl.value ? inputEl.value : "").trim() || "مقطع صوتي قصير من FMStar AI Studio";
+        if (previewBox) previewBox.textContent = "⏳ جاري توليد المقطع الصوتي وتجهيز المعاينة...";
+        if (dlBtn) {
+          dlBtn.disabled = true;
+          dlBtn.dataset.ready = "0";
+          delete dlBtn.dataset.audioUrl;
+        }
+        try {
+          const endpoint = typeof window.fmstarApiUrl === "function"
+            ? window.fmstarApiUrl("/api/v1/audio/generate")
+            : "/api/v1/audio/generate";
+          let res;
+          if (typeof window.generateStudioAudio === "function") {
+            res = await window.generateStudioAudio({ endpoint, text: promptVal });
+          } else {
+            const resp = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: promptVal, source: "star-fm-studio" })
+            });
+            const raw = await resp.json();
+            res = { audioUrl: raw.audio_url || raw.url || raw.output_url, isObjectUrl: false, raw };
+          }
+          const finalUrl = res.audioUrl && res.audioUrl.startsWith("/") && typeof window.fmstarApiUrl === "function"
+            ? window.fmstarApiUrl(res.audioUrl)
+            : res.audioUrl;
+          const labelText = (res.raw && (res.raw.preview || res.raw.message)) || "تم تجهيز المقطع الصوتي للمعاينة.";
+          if (previewBox) {
+            previewBox.textContent = "";
+            const note = document.createElement("div");
+            note.textContent = String(labelText);
+            previewBox.appendChild(note);
+            if (finalUrl) {
+              const audioEl = document.createElement("audio");
+              audioEl.controls = true;
+              audioEl.src = finalUrl;
+              audioEl.style.marginTop = "8px";
+              audioEl.style.width = "100%";
+              previewBox.appendChild(audioEl);
+            }
+          }
+          if (dlBtn && (finalUrl || labelText)) {
+            dlBtn.disabled = false;
+            dlBtn.dataset.ready = "1";
+            dlBtn.dataset.previewText = String(labelText);
+            if (finalUrl) dlBtn.dataset.audioUrl = finalUrl;
+          }
+        } catch (err) {
+          if (previewBox) previewBox.textContent = "⚠️ تعذر توليد الصوت: " + (err && err.message ? err.message : err);
+        }
+      });
+    }
+
+    if (dlBtn) {
+      dlBtn.addEventListener("click", () => {
+        if (dlBtn.dataset.ready !== "1") return;
+        if (dlBtn.dataset.audioUrl) {
+          const a = document.createElement("a");
+          a.href = dlBtn.dataset.audioUrl;
+          a.download = "fmstar-studio-audio.mp3";
+          a.target = "_blank";
+          a.rel = "noopener";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          return;
+        }
+        if (!dlBtn.dataset.previewText) return;
+        const blob = new Blob([dlBtn.dataset.previewText], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "fmstar-studio-preview.txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    }
+  }
+
+  window.fmstarWireStudioUI = function() {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", ensureStudioBar, { once: true });
+    } else {
+      ensureStudioBar();
+    }
+  };
+
+  window.fmstarWireStudioUI();
+})();
+</script>
+<script>
+(function() {
+  if (window.fmstarBindAllStudioButtons) return;
+
+  window.fmstarBindAllStudioButtons = function() {
+    const buttons = Array.from(document.querySelectorAll("button, [role='button']"));
+    buttons.forEach((btn) => {
+      if (btn.id === "fmstar-live-gen-btn" || btn.id === "fmstar-live-audio-btn" || btn.id === "fmstar-live-dl-btn" || btn.id === "generateBtn") return;
+      if (btn.dataset.fmstarBound === "1") return;
+      const label = (btn.innerText || btn.textContent || "").trim();
+      const isGenerateBtn = /(توليد|إنشاء|generate|معاينة|preview|شعر|أغنية|audio|song|poem)/i.test(label);
+      if (!isGenerateBtn) return;
+
+      btn.dataset.fmstarBound = "1";
+      btn.addEventListener("click", async () => {
+        const inputEl = document.getElementById("fmstar-live-prompt");
+        const agentEl = document.getElementById("fmstar-agent-select");
+        const promptText = (inputEl && inputEl.value ? inputEl.value : "").trim() || label || "توليد إبداعي في FMStar AI Studio";
+        const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
+        if (typeof window.fmstarGenerateAndPreview === "function") {
+          await window.fmstarGenerateAndPreview(
+            { prompt: promptText, action: label, agent: agentVal },
+            {
+              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
+              previewSelector: "#fmstar-live-preview",
+              downloadSelector: "#fmstar-live-dl-btn"
+            }
+          );
+        }
+      });
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(window.fmstarBindAllStudioButtons, 300), { once: true });
+  } else {
+    setTimeout(window.fmstarBindAllStudioButtons, 300);
+  }
+})();
+</script>
+<script type="module">
+  import { generateStudioAudio } from "./studio-audio-bridge.js";
+  window.generateStudioAudio = generateStudioAudio;
+</script>
+
+<script>
+(function () {
+    const SUPABASE_URL = 'https://aweubakanfgmmbrcedir.supabase.co';
+    // Publishable key: designed for public browser use. Never place sb_secret_ here.
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_NJoUqMLPw_uOWZSqmcjDDA_p-SWHkGd';
+    const STORAGE_KEY = 'fmstar_supabase_session_v1';
+
+    function readSession() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); }
+        catch { return null; }
+    }
+    function saveSession(session) {
+        if (session && session.access_token) {
+            const expiresAt = session.expires_at || Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...session, expires_at: expiresAt }));
+        } else {
+            localStorage.removeItem(STORAGE_KEY);
+        }
+    }
+    async function authRequest(path, body, accessToken) {
+        const headers = { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY };
+        if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
+        const response = await fetch(SUPABASE_URL + '/auth/v1/' + path, {
+            method: 'POST', headers, body: JSON.stringify(body || {})
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.msg || payload.message || payload.error_description || payload.error || 'تعذرت مصادقة Supabase');
+        return payload;
+    }
+    async function getSession() {
+        let session = readSession();
+        if (!session) return null;
+        if (Number(session.expires_at || 0) < Math.floor(Date.now() / 1000) + 90) {
+            if (!session.refresh_token) { saveSession(null); return null; }
+            try {
+                const refreshed = await authRequest('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+                saveSession(refreshed);
+                session = readSession();
+            } catch {
+                saveSession(null);
+                return null;
+            }
+        }
+        return session;
+    }
+    window.fmstarGetAuthHeaders = async function () {
+        const session = await getSession();
+        if (!session?.access_token) throw new Error('سجّلي الدخول إلى حساب FMStar أولاً.');
+        return { Authorization: 'Bearer ' + session.access_token };
+    };
+    async function updateStatus(message, signedIn) {
+        const status = document.getElementById('fmstarAuthStatus');
+        const signOut = document.getElementById('fmstarSignOut');
+        if (status) status.textContent = message;
+        if (signOut) signOut.classList.toggle('hidden', !signedIn);
+    }
+    async function refreshStatus() {
+        const session = await getSession();
+        await updateStatus(session?.user?.email ? 'تم تسجيل الدخول: ' + session.user.email : 'سجّلي الدخول لحماية ميزانية التوليد وملفاتك.', !!session);
+    }
+    document.getElementById('fmstarSignIn')?.addEventListener('click', async () => {
+        const email = document.getElementById('fmstarAuthEmail').value.trim();
+        const password = document.getElementById('fmstarAuthPassword').value;
+        if (!email || !password) return updateStatus('أدخلي البريد وكلمة المرور.', false);
+        try {
+            const session = await authRequest('token?grant_type=password', { email, password });
+            saveSession(session);
+            await refreshStatus();
+        } catch (error) { await updateStatus(error.message, false); }
+    });
+    document.getElementById('fmstarSignUp')?.addEventListener('click', async () => {
+        const email = document.getElementById('fmstarAuthEmail').value.trim();
+        const password = document.getElementById('fmstarAuthPassword').value;
+        if (!email || password.length < 8) return updateStatus('أدخلي البريد وكلمة مرور من 8 أحرف على الأقل.', false);
+        try {
+            const result = await authRequest('signup', { email, password });
+            if (result.access_token) {
+                saveSession(result);
+                await refreshStatus();
+            } else {
+                await updateStatus('تم إنشاء الطلب. افحصي بريدك لتأكيد الحساب ثم سجّلي الدخول.', false);
+            }
+        } catch (error) { await updateStatus(error.message, false); }
+    });
+    document.getElementById('fmstarSignOut')?.addEventListener('click', async () => {
+        const session = readSession();
+        try {
+            if (session?.access_token) await authRequest('logout', {}, session.access_token);
+        } catch {}
+        saveSession(null);
+        await refreshStatus();
+    });
+    refreshStatus();
+})();
+</script>
+
+</body>
+</html>
+ + Number(job.cost.estimated_usd).toFixed(6));
+                    box.appendChild(cost);
+                }
+            } catch (error) {
+                box.textContent = 'تعذر إنتاج الملف: ' + error.message;
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        // AI Director: create a real production plan through OmniRoute.
+        async function generateStudioPlan() {
+            const promptText = promptInput.value.trim();
+            if (!promptText) {
+                alert('اكتبي فكرة الأغنية أو الفيلم أولاً.');
+                return;
+            }
+            const btn = document.getElementById('studioPlanBtn');
+            const box = document.getElementById('studioPlanBox');
+            const imageUrl = document.getElementById('referenceImageUrl').value.trim();
+            const mood = Array.from(document.querySelectorAll('#effectsPanel .chip.active'))
+                .map(c => c.innerText).join('، ') || 'سينمائي';
+            btn.disabled = true;
+            btn.innerText = 'المخرج يكتب السيناريو ويخطط المشاهد…';
+            box.classList.remove('hidden');
+            box.innerText = 'جاري إعداد الرؤية الإبداعية وخطة المشاهد عبر OmniRoute…';
+            try {
+                const response = await fetch(window.fmstarApiUrl('/api/v1/studio/plan'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt: promptText,
+                        dialect: 'العربية الفصحى',
+                        mood,
+                        duration_minutes: 3,
+                        quality: '1080p',
+                        image_url: imageUrl || null
+                    })
+                });
+                const payload = await response.json();
+                if (!response.ok || !payload.ok || !payload.plan) {
+                    throw new Error(payload.error || 'تعذر إنشاء خطة الإنتاج');
+                }
+                const plan = payload.plan;
+                const title = document.createElement('h3');
+                title.className = 'text-lg font-bold text-[#00E5FF] mb-2';
+                title.textContent = plan.plan.title || 'خطة FMStar';
+                const logline = document.createElement('p');
+                logline.className = 'mb-3 text-gray-200';
+                logline.textContent = plan.plan.logline || '';
+                const scenesTitle = document.createElement('p');
+                scenesTitle.className = 'font-bold mb-2';
+                scenesTitle.textContent = 'المشاهد السينمائية';
+                const scenes = document.createElement('ol');
+                scenes.className = 'list-decimal pr-5 space-y-2';
+                (plan.plan.scenes || []).forEach(scene => {
+                    const item = document.createElement('li');
+                    const sceneName = scene.visual_description || scene.action || 'مشهد';
+                    item.textContent = (scene.duration_seconds ? scene.duration_seconds + ' ثانية — ' : '') + sceneName;
+                    scenes.appendChild(item);
+                });
+                const stagesTitle = document.createElement('p');
+                stagesTitle.className = 'font-bold mt-4 mb-2';
+                stagesTitle.textContent = 'مراحل فريق الإنتاج';
+                const stages = document.createElement('ul');
+                stages.className = 'space-y-1 text-xs text-gray-300';
+                (plan.stages || []).forEach(stage => {
+                    const item = document.createElement('li');
+                    item.textContent = '• ' + stage.label + ' — ' + (stage.status === 'queued' ? 'بانتظار التنفيذ' : stage.status);
+                    stages.appendChild(item);
+                });
+                const note = document.createElement('p');
+                note.className = 'mt-4 text-xs text-amber-300';
+                note.textContent = 'هذه خطة المخرج وذاكرة الاستمرارية. لم يتم توليد ملف صوت أو فيديو بعد؛ لن نعرض نتيجة وهمية.';
+                box.replaceChildren(title, logline, scenesTitle, scenes, stagesTitle, stages, note);
+            } catch (error) {
+                box.innerText = 'تعذر إعداد خطة الفيلم: ' + error.message;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🎬 المخرج الذكي — إعداد خطة الفيلم';
+            }
+        }
+
+    </script>
+<script>
+(function() {
+  if (window.fmstarStudioEngine) return;
+
+  const CACHE_PREFIX = "fmstar_studio_cache_v1:";
+
+  function getCache(key) {
+    try {
+      const raw = localStorage.getItem(CACHE_PREFIX + key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (Date.now() - parsed.ts > 1000 * 60 * 30) {
+        localStorage.removeItem(CACHE_PREFIX + key);
+        return null;
+      }
+      return parsed.value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setCache(key, value) {
+    try {
+      localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), value }));
+    } catch (_) {}
+  }
+
+  function recordTelemetry(eventType, detail) {
+    try {
+      const logKey = "fmstar_studio_telemetry";
+      const current = JSON.parse(localStorage.getItem(logKey) || "[]");
+      current.push({ at: new Date().toISOString(), eventType, detail });
+      localStorage.setItem(logKey, JSON.stringify(current.slice(-40)));
+    } catch (_) {}
+  }
+
+  async function fetchWithSelfHeal(url, payload, retries = 1, timeoutMs = 20000) {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller ? controller.signal : undefined
+        });
+        if (res.ok) {
+          return await res.json();
+        }
+        lastErr = new Error("HTTP " + res.status);
+        recordTelemetry("retry_http", { url, attempt, status: res.status });
+      } catch (err) {
+        lastErr = err;
+        recordTelemetry("retry_network", { url, attempt, error: String(err) });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    throw lastErr || new Error("Request failed");
+  }
+
+  window.fmstarStudioEngine = {
+    _referenceImage: null,
+    setReferenceImage(dataUrl) {
+      this._referenceImage = dataUrl || null;
+      recordTelemetry("reference_image_set", { hasImage: Boolean(this._referenceImage) });
+    },
+    async run(payload, options = {}) {
+      const endpoints = options.endpoints || ["/api/v1/studio/generate", "/api/generate"];
+      const reqPayload = Object.assign({}, payload || {});
+      if (!reqPayload.reference_image && (this._referenceImage || window.fmstarReferenceImageData)) {
+        reqPayload.reference_image = this._referenceImage || window.fmstarReferenceImageData;
+      }
+      const cacheKey = JSON.stringify({ endpoints, payload: reqPayload });
+      const cached = getCache(cacheKey);
+      if (cached && !options.bypassCache) {
+        recordTelemetry("cache_hit", { endpoints: endpoints[0] });
+        return Object.assign({ _fromCache: true }, cached);
+      }
+
+      for (const ep of endpoints) {
+        try {
+          const baseUrl = typeof window.fmstarApiUrl === "function" ? window.fmstarApiUrl(ep) : ep;
+          const data = await fetchWithSelfHeal(baseUrl, reqPayload, 1, options.timeoutMs || 20000);
+          if (data && data.ok !== false && !data.degraded) {
+            setCache(cacheKey, data);
+          }
+          recordTelemetry("success", { endpoint: ep });
+          return data;
+        } catch (err) {
+          recordTelemetry("endpoint_fallback", { endpoint: ep, error: String(err) });
+        }
+      }
+
+      const fallbackResult = {
+        ok: false,
+        selfHealed: true,
+        preview: "تم تفعيل وضع الشفاء الذاتي مؤقتاً: تعذر الوصول إلى نقاط التوليد الحالية، يُرجى التحقق من اتصال السيرفر أو إعادة المحاولة."
+      };
+      recordTelemetry("all_endpoints_failed", {});
+      return fallbackResult;
+    },
+    getTelemetry() {
+      try {
+        return JSON.parse(localStorage.getItem("fmstar_studio_telemetry") || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+  };
+})();
+</script>
+<script>
+(function() {
+  function isSafeMediaUrl(url) {
+    return typeof url === "string" && (/^https?:\/\//i.test(url) || url.startsWith("/") || url.startsWith("blob:"));
+  }
+
+  window.fmstarGenerateAndPreview = async function(payload = {}, options = {}) {
+    const previewEl = options.previewSelector
+      ? document.querySelector(options.previewSelector)
+      : document.getElementById(options.previewId || "fmstar-studio-preview");
+    const downloadEl = options.downloadSelector
+      ? document.querySelector(options.downloadSelector)
+      : document.getElementById(options.downloadBtnId || "fmstar-download-btn");
+
+    if (downloadEl) {
+      downloadEl.setAttribute("disabled", "disabled");
+      downloadEl.disabled = true;
+      downloadEl.dataset.ready = "0";
+      delete downloadEl.dataset.audioUrl;
+    }
+    if (previewEl) {
+      previewEl.textContent = "⏳ جاري التوليد وتجهيز المعاينة داخل الاستوديو...";
+    }
+
+    const body = Object.assign({ source: "fmstar-studio", preview_first: true }, payload || {});
+    const engine = window.fmstarStudioEngine;
+    const result = engine
+      ? await engine.run(body, options)
+      : { ok: false, selfHealed: true, preview: "محرك الاستوديو غير مهيأ بعد." };
+
+    const previewText = result.preview || result.poem || result.result || result.structured_script || result.text || result.output || JSON.stringify(result, null, 2);
+    if (previewEl) {
+      previewEl.textContent = "";
+      const textNode = document.createElement("div");
+      textNode.textContent = String(previewText);
+      previewEl.appendChild(textNode);
+
+      const mediaUrl = result.audio_url || result.url || result.output_url;
+      if (isSafeMediaUrl(mediaUrl)) {
+        const resolvedMedia = mediaUrl.startsWith("/") && typeof window.fmstarApiUrl === "function"
+          ? window.fmstarApiUrl(mediaUrl)
+          : mediaUrl;
+        const audioEl = document.createElement("audio");
+        audioEl.controls = true;
+        audioEl.src = resolvedMedia;
+        audioEl.style.marginTop = "8px";
+        audioEl.style.width = "100%";
+        previewEl.appendChild(audioEl);
+        if (downloadEl) {
+          downloadEl.dataset.audioUrl = resolvedMedia;
+        }
+      }
+    }
+
+    const hasPreview = Boolean(previewText && !result.selfHealed && result.ok !== false);
+    if (downloadEl && hasPreview) {
+      downloadEl.removeAttribute("disabled");
+      downloadEl.disabled = false;
+      downloadEl.dataset.ready = "1";
+      downloadEl.dataset.previewText = String(previewText);
+      downloadEl.dataset.payload = JSON.stringify(result);
+    }
+
+    return result;
+  };
+})();
+</script>
+<script>
+(function() {
+  if (window.fmstarWireStudioUI) return;
+
+  function ensureStudioBar() {
+    if (document.getElementById("fmstar-live-studio-dock")) return;
+    const dock = document.createElement("section");
+    dock.id = "fmstar-live-studio-dock";
+    dock.setAttribute("aria-label", "معاينة وتوليد الاستوديو");
+    dock.style.cssText = [
+      "position:fixed",
+      "bottom:14px",
+      "left:14px",
+      "right:14px",
+      "z-index:9999",
+      "background:rgba(15,18,28,0.94)",
+      "color:#f8fafc",
+      "border:1px solid rgba(255,255,255,0.14)",
+      "border-radius:14px",
+      "padding:10px 12px",
+      "box-shadow:0 10px 30px rgba(0,0,0,0.35)",
+      "backdrop-filter:blur(8px)",
+      "font-family:inherit"
+    ].join(";");
+
+    dock.innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="fmstar-agent-select" aria-label="اختيار الوكيل"
+          style="padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:#090b12;color:#e2e8f0;font-size:12px;">
+          <option value="auto">CLI-Anything (تلقائي)</option>
+          <option value="claude">Claude</option>
+          <option value="gemini">Gemini</option>
+          <option value="chatgpt">ChatGPT</option>
+        </select>
+        <input id="fmstar-live-prompt" type="text" placeholder="اكتبي فكرة قصيدة أو أغنية أو مقطع للمعاينة السريعة..."
+          style="flex:1;min-width:190px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:#090b12;color:#fff;font-size:13px;" />
+        <button id="fmstar-live-gen-btn" type="button"
+          style="padding:8px 14px;border-radius:10px;border:none;background:#6366f1;color:#fff;font-weight:700;cursor:pointer;font-size:13px;">
+          توليد ومعاينة
+        </button>
+        <button id="fmstar-live-audio-btn" type="button"
+          style="padding:8px 14px;border-radius:10px;border:1px solid rgba(250,204,21,0.45);background:#7e22ce;color:#fff;font-weight:700;cursor:pointer;font-size:13px;">
+          توليد صوت
+        </button>
+        <button id="fmstar-live-dl-btn" type="button" disabled data-ready="0"
+          style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:#1e293b;color:#cbd5e1;cursor:pointer;font-size:13px;">
+          تنزيل النتيجة
+        </button>
+        <label for="fmstar-ref-image-input" id="fmstar-ref-image-label"
+          style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;border:1px solid rgba(192,132,252,0.45);background:rgba(59,7,100,0.45);color:#f3e8ff;font-size:12px;">
+          <span>إضافة صورة مرجعية</span>
+        </label>
+        <input id="fmstar-ref-image-input" type="file" accept="image/*" style="display:none;" />
+      </div>
+      <pre id="fmstar-live-preview"
+        style="margin:8px 0 0;max-height:130px;overflow:auto;white-space:pre-wrap;background:#07090f;padding:8px 10px;border-radius:10px;font-size:12px;color:#e2e8f0;">جاهز للمعاينة داخل الاستوديو قبل التنزيل.</pre>
+    `;
+
+    document.body.appendChild(dock);
+
+    const inputEl = document.getElementById("fmstar-live-prompt");
+    const genBtn = document.getElementById("fmstar-live-gen-btn");
+    const dlBtn = document.getElementById("fmstar-live-dl-btn");
+    const refInput = document.getElementById("fmstar-ref-image-input");
+    const refLabel = document.getElementById("fmstar-ref-image-label");
+
+    window.fmstarReferenceImageData = window.fmstarReferenceImageData || null;
+    window.fmstarHandleRefImage = function(input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        window.fmstarReferenceImageData = e.target.result;
+        if (window.fmstarStudioEngine && typeof window.fmstarStudioEngine.setReferenceImage === "function") {
+          window.fmstarStudioEngine.setReferenceImage(window.fmstarReferenceImageData);
+        }
+        if (refLabel) {
+          refLabel.textContent = "✅ صورة مرجعية: " + file.name;
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+
+    if (refInput) {
+      refInput.addEventListener("change", function() {
+        window.fmstarHandleRefImage(refInput);
+      });
+    }
+
+    const agentEl = document.getElementById("fmstar-agent-select");
+    if (genBtn) {
+      genBtn.addEventListener("click", async () => {
+        const promptVal = (inputEl && inputEl.value ? inputEl.value : "").trim() || "مقطع شعري قصير عن الإبداع والضوء";
+        const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
+        if (typeof window.fmstarGenerateAndPreview === "function") {
+          await window.fmstarGenerateAndPreview(
+            { prompt: promptVal, agent: agentVal },
+            {
+              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
+              previewSelector: "#fmstar-live-preview",
+              downloadSelector: "#fmstar-live-dl-btn"
+            }
+          );
+        }
+      });
+    }
+
+    const audioBtn = document.getElementById("fmstar-live-audio-btn");
+    const previewBox = document.getElementById("fmstar-live-preview");
+    if (audioBtn) {
+      audioBtn.addEventListener("click", async () => {
+        const promptVal = (inputEl && inputEl.value ? inputEl.value : "").trim() || "مقطع صوتي قصير من FMStar AI Studio";
+        if (previewBox) previewBox.textContent = "⏳ جاري توليد المقطع الصوتي وتجهيز المعاينة...";
+        if (dlBtn) {
+          dlBtn.disabled = true;
+          dlBtn.dataset.ready = "0";
+          delete dlBtn.dataset.audioUrl;
+        }
+        try {
+          const endpoint = typeof window.fmstarApiUrl === "function"
+            ? window.fmstarApiUrl("/api/v1/audio/generate")
+            : "/api/v1/audio/generate";
+          let res;
+          if (typeof window.generateStudioAudio === "function") {
+            res = await window.generateStudioAudio({ endpoint, text: promptVal });
+          } else {
+            const resp = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: promptVal, source: "star-fm-studio" })
+            });
+            const raw = await resp.json();
+            res = { audioUrl: raw.audio_url || raw.url || raw.output_url, isObjectUrl: false, raw };
+          }
+          const finalUrl = res.audioUrl && res.audioUrl.startsWith("/") && typeof window.fmstarApiUrl === "function"
+            ? window.fmstarApiUrl(res.audioUrl)
+            : res.audioUrl;
+          const labelText = (res.raw && (res.raw.preview || res.raw.message)) || "تم تجهيز المقطع الصوتي للمعاينة.";
+          if (previewBox) {
+            previewBox.textContent = "";
+            const note = document.createElement("div");
+            note.textContent = String(labelText);
+            previewBox.appendChild(note);
+            if (finalUrl) {
+              const audioEl = document.createElement("audio");
+              audioEl.controls = true;
+              audioEl.src = finalUrl;
+              audioEl.style.marginTop = "8px";
+              audioEl.style.width = "100%";
+              previewBox.appendChild(audioEl);
+            }
+          }
+          if (dlBtn && (finalUrl || labelText)) {
+            dlBtn.disabled = false;
+            dlBtn.dataset.ready = "1";
+            dlBtn.dataset.previewText = String(labelText);
+            if (finalUrl) dlBtn.dataset.audioUrl = finalUrl;
+          }
+        } catch (err) {
+          if (previewBox) previewBox.textContent = "⚠️ تعذر توليد الصوت: " + (err && err.message ? err.message : err);
+        }
+      });
+    }
+
+    if (dlBtn) {
+      dlBtn.addEventListener("click", () => {
+        if (dlBtn.dataset.ready !== "1") return;
+        if (dlBtn.dataset.audioUrl) {
+          const a = document.createElement("a");
+          a.href = dlBtn.dataset.audioUrl;
+          a.download = "fmstar-studio-audio.mp3";
+          a.target = "_blank";
+          a.rel = "noopener";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          return;
+        }
+        if (!dlBtn.dataset.previewText) return;
+        const blob = new Blob([dlBtn.dataset.previewText], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "fmstar-studio-preview.txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    }
+  }
+
+  window.fmstarWireStudioUI = function() {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", ensureStudioBar, { once: true });
+    } else {
+      ensureStudioBar();
+    }
+  };
+
+  window.fmstarWireStudioUI();
+})();
+</script>
+<script>
+(function() {
+  if (window.fmstarBindAllStudioButtons) return;
+
+  window.fmstarBindAllStudioButtons = function() {
+    const buttons = Array.from(document.querySelectorAll("button, [role='button']"));
+    buttons.forEach((btn) => {
+      if (btn.id === "fmstar-live-gen-btn" || btn.id === "fmstar-live-audio-btn" || btn.id === "fmstar-live-dl-btn" || btn.id === "generateBtn") return;
+      if (btn.dataset.fmstarBound === "1") return;
+      const label = (btn.innerText || btn.textContent || "").trim();
+      const isGenerateBtn = /(توليد|إنشاء|generate|معاينة|preview|شعر|أغنية|audio|song|poem)/i.test(label);
+      if (!isGenerateBtn) return;
+
+      btn.dataset.fmstarBound = "1";
+      btn.addEventListener("click", async () => {
+        const inputEl = document.getElementById("fmstar-live-prompt");
+        const agentEl = document.getElementById("fmstar-agent-select");
+        const promptText = (inputEl && inputEl.value ? inputEl.value : "").trim() || label || "توليد إبداعي في FMStar AI Studio";
+        const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
+        if (typeof window.fmstarGenerateAndPreview === "function") {
+          await window.fmstarGenerateAndPreview(
+            { prompt: promptText, action: label, agent: agentVal },
+            {
+              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
+              previewSelector: "#fmstar-live-preview",
+              downloadSelector: "#fmstar-live-dl-btn"
+            }
+          );
+        }
+      });
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(window.fmstarBindAllStudioButtons, 300), { once: true });
+  } else {
+    setTimeout(window.fmstarBindAllStudioButtons, 300);
+  }
+})();
+</script>
+<script type="module">
+  import { generateStudioAudio } from "./studio-audio-bridge.js";
+  window.generateStudioAudio = generateStudioAudio;
+</script>
+</body>
+</html>
+ + Number(job.cost.estimated_usd).toFixed(4);
+                        box.append(video, download, info, cost);
+                        if (job.music?.lyrics) {
+                            const lyricsTitle = document.createElement('p');
+                            lyricsTitle.className = 'font-bold text-fuchsia-200 mt-4';
+                            lyricsTitle.textContent = 'كلمات الأغنية الأصلية';
+                            const lyrics = document.createElement('pre');
+                            lyrics.className = 'p-3 rounded-lg bg-black/40 whitespace-pre-wrap text-sm mt-2';
+                            lyrics.textContent = job.music.lyrics;
+                            box.append(lyricsTitle, lyrics);
+                        }
+                        status.textContent = '✅ اكتمل الفيلم النهائي';
+                        button.textContent = 'تم إنتاج الفيلم';
+                        return;
+                    }
+                    if (job.status === 'failed') {
+                        throw new Error(job.error_message || 'فشل أحد مراحل الإنتاج');
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 7000));
+                }
+                throw new Error('ما زال الإنتاج جارياً. يمكنك متابعة المهمة لاحقاً دون إعادة إرسال طلبات التوليد.');
+            } catch (error) {
+                const message = document.createElement('p');
+                message.className = 'text-amber-200 mt-2';
+                message.textContent = 'تعذر إكمال المتابعة: ' + error.message;
+                box.appendChild(message);
+                button.disabled = false;
+                button.textContent = jobId ? 'متابعة المهمة الحالية' : 'بدء إنتاج الفيلم';
+                button.onclick = () => startStudioFilm(planId, button, jobId);
+            }
+        }
+
+        async function generateStudioPlan() {
+            const promptText = promptInput.value.trim();
+            if (!promptText) {
+                alert('اكتبي فكرة الأغنية أو الفيلم أولاً.');
+                return;
+            }
+            const btn = document.getElementById('studioPlanBtn');
+            const box = document.getElementById('studioPlanBox');
+            const imageUrl = document.getElementById('referenceImageUrl').value.trim();
+            const mood = Array.from(document.querySelectorAll('#effectsPanel .chip.active'))
+                .map(c => c.innerText).join('، ') || 'سينمائي';
+            btn.disabled = true;
+            btn.innerText = 'المخرج يكتب السيناريو ويخطط المشاهد…';
+            box.classList.remove('hidden');
+            box.innerText = 'جاري إعداد الرؤية الإبداعية وخطة المشاهد عبر OmniRoute…';
+            try {
+                const response = await fetch(window.fmstarApiUrl('/api/v1/studio/plan'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...(await window.fmstarGetAuthHeaders()) },
+                    body: JSON.stringify({
+                        prompt: promptText,
+                        dialect: 'العربية الفصحى',
+                        mood,
+                        duration_minutes: 3,
+                        quality: '1080p',
+                        image_url: imageUrl || null
+                    })
+                });
+                const payload = await response.json();
+                if (!response.ok || !payload.ok || !payload.plan) {
+                    throw new Error(payload.error || 'تعذر إنشاء خطة الإنتاج');
+                }
+                const plan = payload.plan;
+                const title = document.createElement('h3');
+                title.className = 'text-lg font-bold text-[#00E5FF] mb-2';
+                title.textContent = plan.plan.title || 'خطة FMStar';
+                const logline = document.createElement('p');
+                logline.className = 'mb-3 text-gray-200';
+                logline.textContent = plan.plan.logline || '';
+                const scenesTitle = document.createElement('p');
+                scenesTitle.className = 'font-bold mb-2';
+                scenesTitle.textContent = 'المشاهد السينمائية';
+                const scenes = document.createElement('ol');
+                scenes.className = 'list-decimal pr-5 space-y-2';
+                (plan.plan.scenes || []).forEach(scene => {
+                    const item = document.createElement('li');
+                    const sceneName = scene.visual_description || scene.action || 'مشهد';
+                    item.textContent = (scene.duration_seconds ? scene.duration_seconds + ' ثانية — ' : '') + sceneName;
+                    scenes.appendChild(item);
+                });
+                const stagesTitle = document.createElement('p');
+                stagesTitle.className = 'font-bold mt-4 mb-2';
+                stagesTitle.textContent = 'مراحل فريق الإنتاج';
+                const stages = document.createElement('ul');
+                stages.className = 'space-y-1 text-xs text-gray-300';
+                (plan.stages || []).forEach(stage => {
+                    const item = document.createElement('li');
+                    item.textContent = '• ' + stage.label + ' — ' + (stage.status === 'queued' ? 'بانتظار التنفيذ' : stage.status);
+                    stages.appendChild(item);
+                });
+                const note = document.createElement('p');
+                note.className = 'mt-4 text-xs text-gray-300';
+                note.textContent = 'الخطة جاهزة. ابدئي الإنتاج لإنتاج كل مشهد بالتتابع، وتوليد الموسيقى، ثم دمجها والتحقق من MP4 النهائي.';
+                const filmButton = document.createElement('button');
+                filmButton.type = 'button';
+                filmButton.className = 'mt-4 w-full rounded-xl bg-cyan-500/20 border border-cyan-400/50 p-3 font-bold text-cyan-100';
+                filmButton.textContent = '🎬 ابدئي إنتاج الفيلم الكامل';
+                filmButton.onclick = () => startStudioFilm(plan.id, filmButton);
+                box.replaceChildren(title, logline, scenesTitle, scenes, stagesTitle, stages, note, filmButton);
+            } catch (error) {
+                box.innerText = 'تعذر إعداد خطة الفيلم: ' + error.message;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🎬 المخرج الذكي — إعداد خطة الفيلم';
+            }
+        }
+
+    </script>
+<script>
+(function() {
+  if (window.fmstarStudioEngine) return;
+
+  const CACHE_PREFIX = "fmstar_studio_cache_v1:";
+
+  function getCache(key) {
+    try {
+      const raw = localStorage.getItem(CACHE_PREFIX + key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (Date.now() - parsed.ts > 1000 * 60 * 30) {
+        localStorage.removeItem(CACHE_PREFIX + key);
+        return null;
+      }
+      return parsed.value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setCache(key, value) {
+    try {
+      localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ ts: Date.now(), value }));
+    } catch (_) {}
+  }
+
+  function recordTelemetry(eventType, detail) {
+    try {
+      const logKey = "fmstar_studio_telemetry";
+      const current = JSON.parse(localStorage.getItem(logKey) || "[]");
+      current.push({ at: new Date().toISOString(), eventType, detail });
+      localStorage.setItem(logKey, JSON.stringify(current.slice(-40)));
+    } catch (_) {}
+  }
+
+  async function fetchWithSelfHeal(url, payload, retries = 1, timeoutMs = 20000) {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller ? controller.signal : undefined
+        });
+        if (res.ok) {
+          return await res.json();
+        }
+        lastErr = new Error("HTTP " + res.status);
+        recordTelemetry("retry_http", { url, attempt, status: res.status });
+      } catch (err) {
+        lastErr = err;
+        recordTelemetry("retry_network", { url, attempt, error: String(err) });
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    throw lastErr || new Error("Request failed");
+  }
+
+  window.fmstarStudioEngine = {
+    _referenceImage: null,
+    setReferenceImage(dataUrl) {
+      this._referenceImage = dataUrl || null;
+      recordTelemetry("reference_image_set", { hasImage: Boolean(this._referenceImage) });
+    },
+    async run(payload, options = {}) {
+      const endpoints = options.endpoints || ["/api/v1/studio/generate", "/api/generate"];
+      const reqPayload = Object.assign({}, payload || {});
+      if (!reqPayload.reference_image && (this._referenceImage || window.fmstarReferenceImageData)) {
+        reqPayload.reference_image = this._referenceImage || window.fmstarReferenceImageData;
+      }
+      const cacheKey = JSON.stringify({ endpoints, payload: reqPayload });
+      const cached = getCache(cacheKey);
+      if (cached && !options.bypassCache) {
+        recordTelemetry("cache_hit", { endpoints: endpoints[0] });
+        return Object.assign({ _fromCache: true }, cached);
+      }
+
+      for (const ep of endpoints) {
+        try {
+          const baseUrl = typeof window.fmstarApiUrl === "function" ? window.fmstarApiUrl(ep) : ep;
+          const data = await fetchWithSelfHeal(baseUrl, reqPayload, 1, options.timeoutMs || 20000);
+          if (data && data.ok !== false && !data.degraded) {
+            setCache(cacheKey, data);
+          }
+          recordTelemetry("success", { endpoint: ep });
+          return data;
+        } catch (err) {
+          recordTelemetry("endpoint_fallback", { endpoint: ep, error: String(err) });
+        }
+      }
+
+      const fallbackResult = {
+        ok: false,
+        selfHealed: true,
+        preview: "تم تفعيل وضع الشفاء الذاتي مؤقتاً: تعذر الوصول إلى نقاط التوليد الحالية، يُرجى التحقق من اتصال السيرفر أو إعادة المحاولة."
+      };
+      recordTelemetry("all_endpoints_failed", {});
+      return fallbackResult;
+    },
+    getTelemetry() {
+      try {
+        return JSON.parse(localStorage.getItem("fmstar_studio_telemetry") || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+  };
+})();
+</script>
+<script>
+(function() {
+  function isSafeMediaUrl(url) {
+    return typeof url === "string" && (/^https?:\/\//i.test(url) || url.startsWith("/") || url.startsWith("blob:"));
+  }
+
+  window.fmstarGenerateAndPreview = async function(payload = {}, options = {}) {
+    const previewEl = options.previewSelector
+      ? document.querySelector(options.previewSelector)
+      : document.getElementById(options.previewId || "fmstar-studio-preview");
+    const downloadEl = options.downloadSelector
+      ? document.querySelector(options.downloadSelector)
+      : document.getElementById(options.downloadBtnId || "fmstar-download-btn");
+
+    if (downloadEl) {
+      downloadEl.setAttribute("disabled", "disabled");
+      downloadEl.disabled = true;
+      downloadEl.dataset.ready = "0";
+      delete downloadEl.dataset.audioUrl;
+    }
+    if (previewEl) {
+      previewEl.textContent = "⏳ جاري التوليد وتجهيز المعاينة داخل الاستوديو...";
+    }
+
+    const body = Object.assign({ source: "fmstar-studio", preview_first: true }, payload || {});
+    const engine = window.fmstarStudioEngine;
+    const result = engine
+      ? await engine.run(body, options)
+      : { ok: false, selfHealed: true, preview: "محرك الاستوديو غير مهيأ بعد." };
+
+    const previewText = result.preview || result.poem || result.result || result.structured_script || result.text || result.output || JSON.stringify(result, null, 2);
+    if (previewEl) {
+      previewEl.textContent = "";
+      const textNode = document.createElement("div");
+      textNode.textContent = String(previewText);
+      previewEl.appendChild(textNode);
+
+      const mediaUrl = result.audio_url || result.url || result.output_url;
+      if (isSafeMediaUrl(mediaUrl)) {
+        const resolvedMedia = mediaUrl.startsWith("/") && typeof window.fmstarApiUrl === "function"
+          ? window.fmstarApiUrl(mediaUrl)
+          : mediaUrl;
+        const audioEl = document.createElement("audio");
+        audioEl.controls = true;
+        audioEl.src = resolvedMedia;
+        audioEl.style.marginTop = "8px";
+        audioEl.style.width = "100%";
+        previewEl.appendChild(audioEl);
+        if (downloadEl) {
+          downloadEl.dataset.audioUrl = resolvedMedia;
+        }
+      }
+    }
+
+    const hasPreview = Boolean(previewText && !result.selfHealed && result.ok !== false);
+    if (downloadEl && hasPreview) {
+      downloadEl.removeAttribute("disabled");
+      downloadEl.disabled = false;
+      downloadEl.dataset.ready = "1";
+      downloadEl.dataset.previewText = String(previewText);
+      downloadEl.dataset.payload = JSON.stringify(result);
+    }
+
+    return result;
+  };
+})();
+</script>
+<script>
+(function() {
+  if (window.fmstarWireStudioUI) return;
+
+  function ensureStudioBar() {
+    if (document.getElementById("fmstar-live-studio-dock")) return;
+    const dock = document.createElement("section");
+    dock.id = "fmstar-live-studio-dock";
+    dock.setAttribute("aria-label", "معاينة وتوليد الاستوديو");
+    dock.style.cssText = [
+      "position:fixed",
+      "bottom:14px",
+      "left:14px",
+      "right:14px",
+      "z-index:9999",
+      "background:rgba(15,18,28,0.94)",
+      "color:#f8fafc",
+      "border:1px solid rgba(255,255,255,0.14)",
+      "border-radius:14px",
+      "padding:10px 12px",
+      "box-shadow:0 10px 30px rgba(0,0,0,0.35)",
+      "backdrop-filter:blur(8px)",
+      "font-family:inherit"
+    ].join(";");
+
+    dock.innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="fmstar-agent-select" aria-label="اختيار الوكيل"
+          style="padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:#090b12;color:#e2e8f0;font-size:12px;">
+          <option value="auto">CLI-Anything (تلقائي)</option>
+          <option value="claude">Claude</option>
+          <option value="gemini">Gemini</option>
+          <option value="chatgpt">ChatGPT</option>
+        </select>
+        <input id="fmstar-live-prompt" type="text" placeholder="اكتبي فكرة قصيدة أو أغنية أو مقطع للمعاينة السريعة..."
+          style="flex:1;min-width:190px;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:#090b12;color:#fff;font-size:13px;" />
+        <button id="fmstar-live-gen-btn" type="button"
+          style="padding:8px 14px;border-radius:10px;border:none;background:#6366f1;color:#fff;font-weight:700;cursor:pointer;font-size:13px;">
+          توليد ومعاينة
+        </button>
+        <button id="fmstar-live-audio-btn" type="button"
+          style="padding:8px 14px;border-radius:10px;border:1px solid rgba(250,204,21,0.45);background:#7e22ce;color:#fff;font-weight:700;cursor:pointer;font-size:13px;">
+          توليد صوت
+        </button>
+        <button id="fmstar-live-dl-btn" type="button" disabled data-ready="0"
+          style="padding:8px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:#1e293b;color:#cbd5e1;cursor:pointer;font-size:13px;">
+          تنزيل النتيجة
+        </button>
+        <label for="fmstar-ref-image-input" id="fmstar-ref-image-label"
+          style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:10px;border:1px solid rgba(192,132,252,0.45);background:rgba(59,7,100,0.45);color:#f3e8ff;font-size:12px;">
+          <span>إضافة صورة مرجعية</span>
+        </label>
+        <input id="fmstar-ref-image-input" type="file" accept="image/*" style="display:none;" />
+      </div>
+      <pre id="fmstar-live-preview"
+        style="margin:8px 0 0;max-height:130px;overflow:auto;white-space:pre-wrap;background:#07090f;padding:8px 10px;border-radius:10px;font-size:12px;color:#e2e8f0;">جاهز للمعاينة داخل الاستوديو قبل التنزيل.</pre>
+    `;
+
+    document.body.appendChild(dock);
+
+    const inputEl = document.getElementById("fmstar-live-prompt");
+    const genBtn = document.getElementById("fmstar-live-gen-btn");
+    const dlBtn = document.getElementById("fmstar-live-dl-btn");
+    const refInput = document.getElementById("fmstar-ref-image-input");
+    const refLabel = document.getElementById("fmstar-ref-image-label");
+
+    window.fmstarReferenceImageData = window.fmstarReferenceImageData || null;
+    window.fmstarHandleRefImage = function(input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        window.fmstarReferenceImageData = e.target.result;
+        if (window.fmstarStudioEngine && typeof window.fmstarStudioEngine.setReferenceImage === "function") {
+          window.fmstarStudioEngine.setReferenceImage(window.fmstarReferenceImageData);
+        }
+        if (refLabel) {
+          refLabel.textContent = "✅ صورة مرجعية: " + file.name;
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+
+    if (refInput) {
+      refInput.addEventListener("change", function() {
+        window.fmstarHandleRefImage(refInput);
+      });
+    }
+
+    const agentEl = document.getElementById("fmstar-agent-select");
+    if (genBtn) {
+      genBtn.addEventListener("click", async () => {
+        const promptVal = (inputEl && inputEl.value ? inputEl.value : "").trim() || "مقطع شعري قصير عن الإبداع والضوء";
+        const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
+        if (typeof window.fmstarGenerateAndPreview === "function") {
+          await window.fmstarGenerateAndPreview(
+            { prompt: promptVal, agent: agentVal },
+            {
+              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
+              previewSelector: "#fmstar-live-preview",
+              downloadSelector: "#fmstar-live-dl-btn"
+            }
+          );
+        }
+      });
+    }
+
+    const audioBtn = document.getElementById("fmstar-live-audio-btn");
+    const previewBox = document.getElementById("fmstar-live-preview");
+    if (audioBtn) {
+      audioBtn.addEventListener("click", async () => {
+        const promptVal = (inputEl && inputEl.value ? inputEl.value : "").trim() || "مقطع صوتي قصير من FMStar AI Studio";
+        if (previewBox) previewBox.textContent = "⏳ جاري توليد المقطع الصوتي وتجهيز المعاينة...";
+        if (dlBtn) {
+          dlBtn.disabled = true;
+          dlBtn.dataset.ready = "0";
+          delete dlBtn.dataset.audioUrl;
+        }
+        try {
+          const endpoint = typeof window.fmstarApiUrl === "function"
+            ? window.fmstarApiUrl("/api/v1/audio/generate")
+            : "/api/v1/audio/generate";
+          let res;
+          if (typeof window.generateStudioAudio === "function") {
+            res = await window.generateStudioAudio({ endpoint, text: promptVal });
+          } else {
+            const resp = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: promptVal, source: "star-fm-studio" })
+            });
+            const raw = await resp.json();
+            res = { audioUrl: raw.audio_url || raw.url || raw.output_url, isObjectUrl: false, raw };
+          }
+          const finalUrl = res.audioUrl && res.audioUrl.startsWith("/") && typeof window.fmstarApiUrl === "function"
+            ? window.fmstarApiUrl(res.audioUrl)
+            : res.audioUrl;
+          const labelText = (res.raw && (res.raw.preview || res.raw.message)) || "تم تجهيز المقطع الصوتي للمعاينة.";
+          if (previewBox) {
+            previewBox.textContent = "";
+            const note = document.createElement("div");
+            note.textContent = String(labelText);
+            previewBox.appendChild(note);
+            if (finalUrl) {
+              const audioEl = document.createElement("audio");
+              audioEl.controls = true;
+              audioEl.src = finalUrl;
+              audioEl.style.marginTop = "8px";
+              audioEl.style.width = "100%";
+              previewBox.appendChild(audioEl);
+            }
+          }
+          if (dlBtn && (finalUrl || labelText)) {
+            dlBtn.disabled = false;
+            dlBtn.dataset.ready = "1";
+            dlBtn.dataset.previewText = String(labelText);
+            if (finalUrl) dlBtn.dataset.audioUrl = finalUrl;
+          }
+        } catch (err) {
+          if (previewBox) previewBox.textContent = "⚠️ تعذر توليد الصوت: " + (err && err.message ? err.message : err);
+        }
+      });
+    }
+
+    if (dlBtn) {
+      dlBtn.addEventListener("click", () => {
+        if (dlBtn.dataset.ready !== "1") return;
+        if (dlBtn.dataset.audioUrl) {
+          const a = document.createElement("a");
+          a.href = dlBtn.dataset.audioUrl;
+          a.download = "fmstar-studio-audio.mp3";
+          a.target = "_blank";
+          a.rel = "noopener";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          return;
+        }
+        if (!dlBtn.dataset.previewText) return;
+        const blob = new Blob([dlBtn.dataset.previewText], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "fmstar-studio-preview.txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    }
+  }
+
+  window.fmstarWireStudioUI = function() {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", ensureStudioBar, { once: true });
+    } else {
+      ensureStudioBar();
+    }
+  };
+
+  window.fmstarWireStudioUI();
+})();
+</script>
+<script>
+(function() {
+  if (window.fmstarBindAllStudioButtons) return;
+
+  window.fmstarBindAllStudioButtons = function() {
+    const buttons = Array.from(document.querySelectorAll("button, [role='button']"));
+    buttons.forEach((btn) => {
+      if (btn.id === "fmstar-live-gen-btn" || btn.id === "fmstar-live-audio-btn" || btn.id === "fmstar-live-dl-btn" || btn.id === "generateBtn") return;
+      if (btn.dataset.fmstarBound === "1") return;
+      const label = (btn.innerText || btn.textContent || "").trim();
+      const isGenerateBtn = /(توليد|إنشاء|generate|معاينة|preview|شعر|أغنية|audio|song|poem)/i.test(label);
+      if (!isGenerateBtn) return;
+
+      btn.dataset.fmstarBound = "1";
+      btn.addEventListener("click", async () => {
+        const inputEl = document.getElementById("fmstar-live-prompt");
+        const agentEl = document.getElementById("fmstar-agent-select");
+        const promptText = (inputEl && inputEl.value ? inputEl.value : "").trim() || label || "توليد إبداعي في FMStar AI Studio";
+        const agentVal = (agentEl && agentEl.value ? agentEl.value : "auto").trim();
+        if (typeof window.fmstarGenerateAndPreview === "function") {
+          await window.fmstarGenerateAndPreview(
+            { prompt: promptText, action: label, agent: agentVal },
+            {
+              endpoints: ["/api/v1/bridge/run", "/api/v1/studio/generate", "/api/generate"],
+              previewSelector: "#fmstar-live-preview",
+              downloadSelector: "#fmstar-live-dl-btn"
+            }
+          );
+        }
+      });
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(window.fmstarBindAllStudioButtons, 300), { once: true });
+  } else {
+    setTimeout(window.fmstarBindAllStudioButtons, 300);
+  }
+})();
+</script>
+<script type="module">
+  import { generateStudioAudio } from "./studio-audio-bridge.js";
+  window.generateStudioAudio = generateStudioAudio;
+</script>
+
+<script>
+(function () {
+    const SUPABASE_URL = 'https://aweubakanfgmmbrcedir.supabase.co';
+    // Publishable key: designed for public browser use. Never place sb_secret_ here.
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_NJoUqMLPw_uOWZSqmcjDDA_p-SWHkGd';
+    const STORAGE_KEY = 'fmstar_supabase_session_v1';
+
+    function readSession() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); }
+        catch { return null; }
+    }
+    function saveSession(session) {
+        if (session && session.access_token) {
+            const expiresAt = session.expires_at || Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...session, expires_at: expiresAt }));
+        } else {
+            localStorage.removeItem(STORAGE_KEY);
+        }
+    }
+    async function authRequest(path, body, accessToken) {
+        const headers = { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY };
+        if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
+        const response = await fetch(SUPABASE_URL + '/auth/v1/' + path, {
+            method: 'POST', headers, body: JSON.stringify(body || {})
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.msg || payload.message || payload.error_description || payload.error || 'تعذرت مصادقة Supabase');
+        return payload;
+    }
+    async function getSession() {
+        let session = readSession();
+        if (!session) return null;
+        if (Number(session.expires_at || 0) < Math.floor(Date.now() / 1000) + 90) {
+            if (!session.refresh_token) { saveSession(null); return null; }
+            try {
+                const refreshed = await authRequest('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+                saveSession(refreshed);
+                session = readSession();
+            } catch {
+                saveSession(null);
+                return null;
+            }
+        }
+        return session;
+    }
+    window.fmstarGetAuthHeaders = async function () {
+        const session = await getSession();
+        if (!session?.access_token) throw new Error('سجّلي الدخول إلى حساب FMStar أولاً.');
+        return { Authorization: 'Bearer ' + session.access_token };
+    };
+    async function updateStatus(message, signedIn) {
+        const status = document.getElementById('fmstarAuthStatus');
+        const signOut = document.getElementById('fmstarSignOut');
+        if (status) status.textContent = message;
+        if (signOut) signOut.classList.toggle('hidden', !signedIn);
+    }
+    async function refreshStatus() {
+        const session = await getSession();
+        await updateStatus(session?.user?.email ? 'تم تسجيل الدخول: ' + session.user.email : 'سجّلي الدخول لحماية ميزانية التوليد وملفاتك.', !!session);
+    }
+    document.getElementById('fmstarSignIn')?.addEventListener('click', async () => {
+        const email = document.getElementById('fmstarAuthEmail').value.trim();
+        const password = document.getElementById('fmstarAuthPassword').value;
+        if (!email || !password) return updateStatus('أدخلي البريد وكلمة المرور.', false);
+        try {
+            const session = await authRequest('token?grant_type=password', { email, password });
+            saveSession(session);
+            await refreshStatus();
+        } catch (error) { await updateStatus(error.message, false); }
+    });
+    document.getElementById('fmstarSignUp')?.addEventListener('click', async () => {
+        const email = document.getElementById('fmstarAuthEmail').value.trim();
+        const password = document.getElementById('fmstarAuthPassword').value;
+        if (!email || password.length < 8) return updateStatus('أدخلي البريد وكلمة مرور من 8 أحرف على الأقل.', false);
+        try {
+            const result = await authRequest('signup', { email, password });
+            if (result.access_token) {
+                saveSession(result);
+                await refreshStatus();
+            } else {
+                await updateStatus('تم إنشاء الطلب. افحصي بريدك لتأكيد الحساب ثم سجّلي الدخول.', false);
+            }
+        } catch (error) { await updateStatus(error.message, false); }
+    });
+    document.getElementById('fmstarSignOut')?.addEventListener('click', async () => {
+        const session = readSession();
+        try {
+            if (session?.access_token) await authRequest('logout', {}, session.access_token);
+        } catch {}
+        saveSession(null);
+        await refreshStatus();
+    });
+    refreshStatus();
+})();
+</script>
+
+</body>
+</html>
+ + Number(job.cost.estimated_usd).toFixed(6));
+                    box.appendChild(cost);
+                }
+            } catch (error) {
+                box.textContent = 'تعذر إنتاج الملف: ' + error.message;
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        // AI Director: create a real production plan through OmniRoute.
+        async function generateStudioPlan() {
+            const promptText = promptInput.value.trim();
+            if (!promptText) {
+                alert('اكتبي فكرة الأغنية أو الفيلم أولاً.');
+                return;
+            }
+            const btn = document.getElementById('studioPlanBtn');
+            const box = document.getElementById('studioPlanBox');
+            const imageUrl = document.getElementById('referenceImageUrl').value.trim();
+            const mood = Array.from(document.querySelectorAll('#effectsPanel .chip.active'))
+                .map(c => c.innerText).join('، ') || 'سينمائي';
+            btn.disabled = true;
+            btn.innerText = 'المخرج يكتب السيناريو ويخطط المشاهد…';
+            box.classList.remove('hidden');
+            box.innerText = 'جاري إعداد الرؤية الإبداعية وخطة المشاهد عبر OmniRoute…';
+            try {
+                const response = await fetch(window.fmstarApiUrl('/api/v1/studio/plan'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt: promptText,
+                        dialect: 'العربية الفصحى',
+                        mood,
+                        duration_minutes: 3,
+                        quality: '1080p',
+                        image_url: imageUrl || null
+                    })
+                });
+                const payload = await response.json();
+                if (!response.ok || !payload.ok || !payload.plan) {
+                    throw new Error(payload.error || 'تعذر إنشاء خطة الإنتاج');
+                }
+                const plan = payload.plan;
+                const title = document.createElement('h3');
+                title.className = 'text-lg font-bold text-[#00E5FF] mb-2';
+                title.textContent = plan.plan.title || 'خطة FMStar';
+                const logline = document.createElement('p');
+                logline.className = 'mb-3 text-gray-200';
+                logline.textContent = plan.plan.logline || '';
+                const scenesTitle = document.createElement('p');
+                scenesTitle.className = 'font-bold mb-2';
+                scenesTitle.textContent = 'المشاهد السينمائية';
+                const scenes = document.createElement('ol');
+                scenes.className = 'list-decimal pr-5 space-y-2';
+                (plan.plan.scenes || []).forEach(scene => {
+                    const item = document.createElement('li');
+                    const sceneName = scene.visual_description || scene.action || 'مشهد';
+                    item.textContent = (scene.duration_seconds ? scene.duration_seconds + ' ثانية — ' : '') + sceneName;
+                    scenes.appendChild(item);
+                });
+                const stagesTitle = document.createElement('p');
+                stagesTitle.className = 'font-bold mt-4 mb-2';
+                stagesTitle.textContent = 'مراحل فريق الإنتاج';
+                const stages = document.createElement('ul');
+                stages.className = 'space-y-1 text-xs text-gray-300';
+                (plan.stages || []).forEach(stage => {
+                    const item = document.createElement('li');
+                    item.textContent = '• ' + stage.label + ' — ' + (stage.status === 'queued' ? 'بانتظار التنفيذ' : stage.status);
+                    stages.appendChild(item);
+                });
+                const note = document.createElement('p');
+                note.className = 'mt-4 text-xs text-amber-300';
+                note.textContent = 'هذه خطة المخرج وذاكرة الاستمرارية. لم يتم توليد ملف صوت أو فيديو بعد؛ لن نعرض نتيجة وهمية.';
+                box.replaceChildren(title, logline, scenesTitle, scenes, stagesTitle, stages, note);
+            } catch (error) {
+                box.innerText = 'تعذر إعداد خطة الفيلم: ' + error.message;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🎬 المخرج الذكي — إعداد خطة الفيلم';
+            }
+        }
+
     </script>
 <script>
 (function() {

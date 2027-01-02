@@ -1,3 +1,6 @@
+import { createStudioPlan } from "./studio-orchestrator.js";
+import { generateMedia } from "./media-orchestrator.js";
+
 /**
  * FMStar Worker — clean implementation
  * Required secrets: SUPABASE_SERVICE_KEY, OMNIROUTE_API_KEY
@@ -398,6 +401,282 @@ async function handleTaskStatus(taskId, env) {
   }
 }
 
+
+async function verifyStudioUser(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) return { ok: false, status: 401, error: "Sign in to FMStar before using paid studio generation." };
+  const baseUrl = cleanUrl(env.SUPABASE_URL);
+  const publishableKey = String(env.SUPABASE_PUBLISHABLE_KEY || "").trim();
+  if (!baseUrl || !publishableKey) {
+    return { ok: false, status: 503, error: "Supabase Auth is not configured on this Worker." };
+  }
+  try {
+    const response = await fetch(baseUrl + "/auth/v1/user", {
+      method: "GET",
+      headers: {
+        apikey: publishableKey,
+        Authorization: "Bearer " + match[1]
+      }
+    });
+    if (!response.ok) return { ok: false, status: 401, error: "Your FMStar session is invalid or expired. Sign in again." };
+    const user = await response.json();
+    if (!user || typeof user.id !== "string") {
+      return { ok: false, status: 401, error: "Supabase Auth did not return a verified user." };
+    }
+    if (user.is_anonymous === true) {
+      return { ok: false, status: 403, error: "Anonymous sessions cannot use paid studio generation." };
+    }
+    return { ok: true, userId: user.id };
+  } catch {
+    return { ok: false, status: 503, error: "Could not verify your FMStar session with Supabase Auth." };
+  }
+}
+
+async function handleStudioPlan(request, env) {
+  if (request.method !== "POST") return errorResponse("Method not allowed", 405);
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
+  let limit;
+  try {
+    limit = await checkRateLimit(request, env);
+  } catch (error) {
+    return errorResponse(error.message || "Rate limiter unavailable", 503);
+  }
+  if (!limit.allowed) {
+    return json({ ok: false, error: "Rate limit exceeded", retry_after: limit.reset }, 429);
+  }
+  let input;
+  try {
+    input = await request.json();
+  } catch {
+    return errorResponse("Request body must be valid JSON", 400);
+  }
+  if (!input || typeof input.prompt !== "string" || !input.prompt.trim()) {
+    return errorResponse("prompt is required", 400);
+  }
+  if (input.prompt.length > 6000) return errorResponse("prompt is too long", 413);
+  try {
+    const plan = await createStudioPlan(env, input, auth.userId);
+    return json({ ok: true, plan }, 201);
+  } catch (error) {
+    const status = Number(error.status) || 502;
+    const code = error.code || "studio_plan_failed";
+    const safeMessage = code === "budget_blocked"
+      ? "OmniRoute blocked this request because its configured budget was reached."
+      : code === "quota_blocked"
+        ? "OmniRoute reports that the available provider quota is exhausted."
+        : code === "provider_auth_blocked"
+          ? "OmniRoute provider authentication needs attention."
+          : String(error.message || "Studio planning failed").slice(0, 300);
+    return json({ ok: false, code, error: safeMessage }, status >= 400 && status < 600 ? status : 502);
+  }
+}
+
+async function handleStudioCapabilities(env) {
+  const baseUrl = cleanUrl(env.OMNIROUTE_URL);
+  if (!baseUrl || !env.OMNIROUTE_API_KEY) {
+    return errorResponse("OmniRoute is not configured", 503);
+  }
+  try {
+    const headers = { Authorization: "Bearer " + env.OMNIROUTE_API_KEY };
+    const [modelsResponse, musicResponse, videoResponse] = await Promise.all([
+      fetch(baseUrl + "/v1/models", { headers }),
+      fetch(baseUrl + "/v1/music/generations", { headers }),
+      fetch(baseUrl + "/v1/videos/generations", { headers })
+    ]);
+    const failed = [modelsResponse, musicResponse, videoResponse].find((response) => !response.ok);
+    if (failed) {
+      return json({
+        ok: false,
+        error: "OmniRoute model catalog unavailable",
+        upstream_status: failed.status
+      }, failed.status === 429 ? 429 : 502);
+    }
+    const [modelsPayload, musicPayload, videoPayload] = await Promise.all([
+      modelsResponse.json(), musicResponse.json(), videoResponse.json()
+    ]);
+    const models = Array.isArray(modelsPayload.data) ? modelsPayload.data : [];
+    const musicModels = Array.isArray(musicPayload.data) ? musicPayload.data : [];
+    const videoModels = Array.isArray(videoPayload.data) ? videoPayload.data : [];
+    return json({
+      ok: true,
+      gateway: "OmniRoute",
+      model_catalog: {
+        reachable: true,
+        count: models.length,
+        models: models.slice(0, 200).map((model) => ({
+          id: model.id || null,
+          name: model.name || model.id || null,
+          owned_by: model.owned_by || null
+        }))
+      },
+      media_catalogs: {
+        music: musicModels.map((model) => ({ id: model.id, name: model.name || model.id, owned_by: model.owned_by || null })),
+        video: videoModels.map((model) => ({ id: model.id, name: model.name || model.id, owned_by: model.owned_by || null }))
+      },
+      configured_routes: {
+        music_model: env.OMNIROUTE_MUSIC_MODEL || null,
+        music_model_available: musicModels.some((model) => model.id === env.OMNIROUTE_MUSIC_MODEL),
+        video_model: env.OMNIROUTE_VIDEO_MODEL || null,
+        video_model_available: videoModels.some((model) => model.id === env.OMNIROUTE_VIDEO_MODEL)
+      },
+      routing_policy: {
+        provider_selection: "delegated_to_omniroute",
+        quota_and_budget_enforcement: "delegated_to_omniroute",
+        per_video_approval_required: false,
+        note: "Specialty catalogs list enabled model routes; remaining quota and budget are enforced at request time by OmniRoute."
+      }
+    });
+  } catch {
+    return errorResponse("Could not reach OmniRoute model catalogs", 503);
+  }
+}
+
+async function handleStudioMedia(request, env, kind) {
+  if (request.method !== "POST") return errorResponse("Method not allowed", 405);
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
+  let limit;
+  try {
+    limit = await checkRateLimit(request, env);
+  } catch (error) {
+    return errorResponse(error.message || "Rate limiter unavailable", 503);
+  }
+  if (!limit.allowed) {
+    return json({ ok: false, error: "Rate limit exceeded", retry_after: limit.reset }, 429);
+  }
+
+  let input;
+  try {
+    input = await request.json();
+  } catch {
+    return errorResponse("Request body must be valid JSON", 400);
+  }
+  if (!input || typeof input.prompt !== "string" || !input.prompt.trim()) {
+    return errorResponse("prompt is required", 400);
+  }
+  if (input.prompt.length > 6000) return errorResponse("prompt is too long", 413);
+  if (input.image_url && (typeof input.image_url !== "string" || !/^https:\/\//i.test(input.image_url))) {
+    return errorResponse("image_url must be an HTTPS URL", 400);
+  }
+
+  try {
+    const job = await generateMedia(env, input, kind);
+    if (env.FMSTAR_KV) {
+      const stored = { ...job, owner_id: auth.userId, artifact: job.artifact && job.artifact.b64_json ? {
+        mime_type: job.artifact.mime_type,
+        format: job.artifact.format,
+        source: job.artifact.source,
+        delivery: "base64_returned_once"
+      } : job.artifact };
+      try {
+        await env.FMSTAR_KV.put("fmstar:media-job:" + job.id, JSON.stringify(stored), { expirationTtl: 60 * 60 * 24 * 7 });
+      } catch {
+        // Upstream generation may already have incurred cost; avoid a retry-looking 5xx.
+        job.persistence_warning = "Media was returned, but job metadata could not be persisted.";
+      }
+    }
+    return json({
+      ok: true,
+      job,
+      message: job.state === "provider_pending"
+        ? "تم قبول الطلب لدى المزود؛ لم يصل الملف النهائي بعد."
+        : "أعاد OmniRoute مخرجاً إعلامياً. لم يتم بعد تجميعه في فيلم MP4 نهائي."
+    }, job.state === "provider_pending" ? 202 : 200);
+  } catch (error) {
+    const status = Number(error.status) || 502;
+    const code = error.code || "media_generation_failed";
+    const safeMessage = code === "budget_blocked"
+      ? "OmniRoute أوقف الطلب لأن الميزانية المضبوطة وصلت إلى حدها."
+      : code === "quota_blocked"
+        ? "حصة المزود في OmniRoute غير متاحة حالياً."
+        : code === "provider_auth_blocked"
+          ? "مصادقة المزود داخل OmniRoute تحتاج إلى مراجعة."
+          : String(error.message || "Media generation failed").slice(0, 300);
+    return json({ ok: false, code, error: safeMessage, lyrics: typeof error.lyrics === "string" ? error.lyrics : null }, status >= 400 && status < 600 ? status : 502);
+  }
+}
+
+async function handleFilmSubmit(request, env) {
+  if (request.method !== "POST") return errorResponse("Method not allowed", 405);
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
+  if (!env.FMSTAR_KV) return errorResponse("Studio plan storage is unavailable", 503);
+  if (!env.FMSTAR_RENDER_URL || !env.FMSTAR_RENDER_TOKEN) {
+    return errorResponse("The film renderer is not configured yet.", 503);
+  }
+  let limit;
+  try { limit = await checkRateLimit(request, env); }
+  catch (error) { return errorResponse(error.message || "Rate limiter unavailable", 503); }
+  if (!limit.allowed) return json({ ok: false, error: "Rate limit exceeded" }, 429);
+  let input;
+  try { input = await request.json(); }
+  catch { return errorResponse("Request body must be valid JSON", 400); }
+  const planId = typeof input?.plan_id === "string" ? input.plan_id.trim() : "";
+  if (!planId || planId.length > 100) return errorResponse("plan_id is required", 400);
+  const raw = await env.FMSTAR_KV.get("fmstar:studio-plan:" + planId);
+  if (!raw) return errorResponse("Studio plan not found or expired", 404);
+  const manifest = JSON.parse(raw);
+  if (manifest.owner_id !== auth.userId) return errorResponse("Studio plan not found", 404);
+  const base = cleanUrl(env.FMSTAR_RENDER_URL);
+  try {
+    const response = await fetch(base + "/api/v1/studio/render/submit", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-FMStar-Render-Token": env.FMSTAR_RENDER_TOKEN
+      },
+      body: JSON.stringify({ owner_id: auth.userId, plan: manifest })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok || !payload.job?.id) {
+      return json({ ok: false, error: payload.error || "Film renderer rejected the job." }, response.status >= 400 ? response.status : 502);
+    }
+    return json({ ok: true, job: payload.job }, 202);
+  } catch (error) {
+    return errorResponse("Film renderer is unreachable: " + String(error.message || error).slice(0, 180), 503);
+  }
+}
+
+async function handleFilmStatus(request, jobId, env) {
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
+  if (env.FMSTAR_RENDER_URL && env.FMSTAR_RENDER_TOKEN) {
+    try {
+      await fetch(cleanUrl(env.FMSTAR_RENDER_URL) + "/api/v1/studio/render/heartbeat", {
+        headers: { "X-FMStar-Render-Token": env.FMSTAR_RENDER_TOKEN }
+      });
+    } catch { /* Status remains readable from Supabase if the renderer is sleeping. */ }
+  }
+  try {
+    const rows = await supabaseRequest(
+      env,
+      "fmstar_film_jobs?id=eq." + encodeURIComponent(jobId) +
+        "&owner_id=eq." + encodeURIComponent(auth.userId) +
+        "&select=id,status,stage,progress,title,scenes,music,cost,artifact,error_message,created_at,updated_at&limit=1",
+      { method: "GET", prefer: "return=minimal" }
+    );
+    const job = Array.isArray(rows) ? rows[0] : null;
+    if (!job) return errorResponse("Film job not found", 404);
+    return json({ ok: true, job });
+  } catch (error) {
+    return errorResponse("Could not read film job status: " + String(error.message || error).slice(0, 180), 503);
+  }
+}
+
+async function handleStudioMediaStatus(request, jobId, env) {
+  const auth = await verifyStudioUser(request, env);
+  if (!auth.ok) return errorResponse(auth.error, auth.status);
+  if (!env.FMSTAR_KV) return errorResponse("Media job storage is unavailable", 503);
+  const raw = await env.FMSTAR_KV.get("fmstar:media-job:" + jobId);
+  if (!raw) return errorResponse("Media job not found or expired", 404);
+  const job = JSON.parse(raw);
+  if (job.owner_id !== auth.userId) return errorResponse("Media job not found", 404);
+  delete job.owner_id;
+  return json({ ok: true, job });
+}
+
 async function handleHealth(env) {
   return json({
     ok: true,
@@ -433,6 +712,37 @@ export default {
 
       const url = new URL(request.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
+
+
+      if (path === "/api/v1/studio/films" && request.method === "POST") {
+        return await handleFilmSubmit(request, env);
+      }
+
+      const filmJobMatch = path.match(/^\/api\/v1\/studio\/films\/([^/]+)$/);
+      if (filmJobMatch && request.method === "GET") {
+        return await handleFilmStatus(request, decodeURIComponent(filmJobMatch[1]), env);
+      }
+
+      if (path === "/api/v1/studio/music" && request.method === "POST") {
+        return await handleStudioMedia(request, env, "music");
+      }
+
+      if (path === "/api/v1/studio/video" && request.method === "POST") {
+        return await handleStudioMedia(request, env, "video");
+      }
+
+      const mediaJobMatch = path.match(/^\/api\/v1\/studio\/media\/([^/]+)$/);
+      if (mediaJobMatch && request.method === "GET") {
+        return await handleStudioMediaStatus(request, decodeURIComponent(mediaJobMatch[1]), env);
+      }
+
+      if (path === "/api/v1/studio/capabilities" && request.method === "GET") {
+        return await handleStudioCapabilities(env);
+      }
+
+      if (path === "/api/v1/studio/plan" && request.method === "POST") {
+        return await handleStudioPlan(request, env);
+      }
 
       if (path === "/health" && request.method === "GET") {
         return await handleHealth(env);

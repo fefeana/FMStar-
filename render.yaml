@@ -16,6 +16,18 @@ services:
         sync: false
       - key: OMNIROUTE_BASE_URL
         sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: FMSTAR_RENDER_TOKEN
+        sync: false
+      - key: SUPABASE_FILM_BUCKET
+        value: "fmstar-videos"
+      - key: OMNIROUTE_MUSIC_MODEL
+        sync: false
+      - key: OMNIROUTE_VIDEO_MODEL
+        sync: false
       - key: OMNIROUTE_MODEL
         value: "gemini-2.5-flash"
       - key: GEMINI_API_KEY
