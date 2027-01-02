@@ -452,7 +452,6 @@
             }
             const button = document.getElementById(kind === 'music' ? 'studioMusicBtn' : 'studioVideoBtn');
             const box = document.getElementById('studioMediaBox');
-            const referenceUrl = document.getElementById('referenceImageUrl')?.value.trim() || '';
             const endpoint = kind === 'music' ? '/api/v1/studio/music' : '/api/v1/studio/video';
             button.disabled = true;
             box.classList.remove('hidden');
@@ -465,8 +464,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         prompt: promptText,
-                        image_url: referenceUrl || undefined,
-                        duration_seconds: kind === 'music' ? 45 : 5,
+                        duration_seconds: kind === 'music' ? 45 : undefined,
                         instrumental: false
                     })
                 });
