@@ -21,7 +21,7 @@ export function extractMediaResult(payload, kind) {
   const providerJobId = first?.id || first?.task_id || payload?.id || payload?.task_id || null;
   const declaredMime = String(first?.mime_type || payload?.mime_type || "").toLowerCase();
   const formatMime = ({ mp3: "audio/mpeg", wav: "audio/wav", mp4: "video/mp4", webm: "video/webm" })[String(format || "").toLowerCase()] || null;
-  const urlMime = typeof url === "string" && /\\.mp4(?:$|[?#])/i.test(url) ? "video/mp4" : null;
+  const urlMime = typeof url === "string" && /\.mp4(?:$|[?#])/i.test(url) ? "video/mp4" : null;
   const mimeType = declaredMime || formatMime || urlMime || null;
 
   if (typeof url === "string" && /^https:\/\//i.test(url)) {
