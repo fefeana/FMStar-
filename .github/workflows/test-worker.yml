@@ -4,11 +4,17 @@ on:
     branches: [main]
 permissions:
   contents: write
+concurrency:
+  group: fmstar-worker-results
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - name: Test Worker
         run: |
           mkdir -p results
@@ -29,20 +35,31 @@ jobs:
             "https://fmstar-claude.samanatalie3.workers.dev/api/v1/studio/generate" \
             >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
       - name: Test Supabase Direct
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
           echo "" >> results/health.txt
           echo "--- DNS Lookup Supabase ---" >> results/health.txt
           nslookup aweubakanfgmmbrcedir.supabase.co >> results/health.txt 2>&1 || echo DNS_FAILED >> results/health.txt
           echo "--- Direct curl Supabase REST ---" >> results/health.txt
-          curl -sS -w "\\nHTTP: %{http_code}\\n" \
+          curl -sS -w "\nHTTP: %{http_code}\n" \
             "https://aweubakanfgmmbrcedir.supabase.co/rest/v1/" \
             >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
           echo "--- Test with SUPABASE_SERVICE_KEY ---" >> results/health.txt
-          curl -sS -w "\\nHTTP: %{http_code}\\n" \
-            -H "apikey: ${{ secrets.SUPABASE_SERVICE_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" \
-            "https://aweubakanfgmmbrcedir.supabase.co/rest/v1/fmstar_tasks?select=id&limit=1" \
-            >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
+          if [ -z "$SUPABASE_SERVICE_KEY" ]; then
+            echo "SUPABASE_SERVICE_KEY secret is not configured" >> results/health.txt
+          elif [[ "$SUPABASE_SERVICE_KEY" == sb_secret_* ]]; then
+            curl -sS -w "\nHTTP: %{http_code}\n" \
+              -H "apikey: $SUPABASE_SERVICE_KEY" \
+              "https://aweubakanfgmmbrcedir.supabase.co/rest/v1/fmstar_tasks?select=id&limit=1" \
+              >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
+          else
+            curl -sS -w "\nHTTP: %{http_code}\n" \
+              -H "apikey: $SUPABASE_SERVICE_KEY" \
+              -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+              "https://aweubakanfgmmbrcedir.supabase.co/rest/v1/fmstar_tasks?select=id&limit=1" \
+              >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
+          fi
       - name: Poll Task Status
         run: |
           TASK_ID=$(grep -oE '"task_id":"[^"]+"' results/health.txt | head -1 | cut -d'"' -f4)
@@ -60,7 +77,23 @@ jobs:
         run: |
           git config user.name "FMStar Bot"
           git config user.email "bot@fmstar.local"
-          git add results/
-          git commit -m "chore: worker test results [skip ci]" || echo "no changes"
+          git switch -c ci/worker-results
+          git add results/health.txt
+          if git diff --cached --quiet; then
+            echo "No result changes to commit"
+            exit 0
+          fi
+          git commit -m "chore: worker test results [skip ci]"
           git pull --rebase origin main
-          git push
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo "Results pushed successfully on attempt $attempt"
+              exit 0
+            fi
+            echo "Push race detected; retrying ($attempt/5)"
+            sleep 2
+          done
+          echo "Could not push results after 5 attempts"
+          exit 1

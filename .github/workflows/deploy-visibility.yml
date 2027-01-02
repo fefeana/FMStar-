@@ -1,0 +1,35 @@
+name: FMStar Deploy Visibility
+on:
+  workflow_run:
+    workflows: ["Test FMStar Worker"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  deployment-status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report latest Worker test and Cloudflare deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WORKER_NAME: fmstar-claude
+        run: |
+          echo "## FMStar deployment visibility" >> "$GITHUB_STEP_SUMMARY"
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test-worker.yml/runs?per_page=1" --jq '.workflow_runs[0] | {id,head_sha,status,conclusion,created_at,html_url}')
+          echo "### Latest Test FMStar Worker run" >> "$GITHUB_STEP_SUMMARY"
+          echo "$RUN" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "### Cloudflare Workers latest deployment" >> "$GITHUB_STEP_SUMMARY"
+            RESPONSE=$(curl --fail-with-body -sS \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER_NAME/deployments")
+            echo "$RESPONSE" | jq '{success, errors, deployments: [.result[]? | {id, strategy, created_on, author_email, source, versions: [.versions[]? | {version_id, percentage}]}]}' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Cloudflare API check not configured: add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository Actions secrets to enable live deployment SHA/status checks. Check Cloudflare Dashboard > Workers & Pages > fmstar-claude > Deployments manually." >> "$GITHUB_STEP_SUMMARY"
+          fi
