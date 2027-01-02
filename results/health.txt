@@ -1,4 +1,4 @@
-=== Sat Jan  2 02:36:00 UTC 2027 ===
+=== Sat Jan  2 03:22:33 UTC 2027 ===
 --- GET /health ---
 {"ok":true,"service":"fmstar-worker","config":{"supabase_url":true,"supabase_key":true,"omniroute_url":true,"omniroute_key":true,"kv":true}}
 HTTP: 200
@@ -17,9 +17,9 @@ Address:	127.0.0.53#53
 
 Non-authoritative answer:
 Name:	aweubakanfgmmbrcedir.supabase.co
-Address: 104.18.38.10
-Name:	aweubakanfgmmbrcedir.supabase.co
 Address: 172.64.149.246
+Name:	aweubakanfgmmbrcedir.supabase.co
+Address: 104.18.38.10
 
 --- Direct curl Supabase REST ---
 {"message":"No API key found in request","hint":"No `apikey` request header or url param was found."}
