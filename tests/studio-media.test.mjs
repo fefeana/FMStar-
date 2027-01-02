@@ -16,7 +16,7 @@ test("music base64 response is recognized as an actual artifact", () => {
   const result = extractMediaResult({
     data: [{ b64_json: "SUQz", format: "mp3" }]
   }, "music");
-  assert.equal(result.state, "completed");
+  assert.equal(result.state, "artifact_returned_unverified");
   assert.equal(result.artifact.mime_type, "audio/mpeg");
   assert.equal(result.artifact.b64_json, "SUQz");
 });
