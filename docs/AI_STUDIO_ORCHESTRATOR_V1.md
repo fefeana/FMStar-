@@ -113,6 +113,8 @@ Run:
 
 ```bash
 npm run test:studio
+python -m py_compile server_3000.py fmstar_film_pipeline.py
+python -m unittest discover -s tests -p "test_fmstar_film_pipeline.py"
 ```
 
 The GitHub Actions workflow `.github/workflows/test-studio.yml` runs the isolated unit tests on relevant pushes and pull requests.
