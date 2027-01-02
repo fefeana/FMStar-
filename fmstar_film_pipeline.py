@@ -149,11 +149,18 @@ def submit_film_job(owner_id: str, plan: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(owner_id, str) or not re.fullmatch(r"[0-9a-fA-F-]{36}", owner_id):
         raise FilmPipelineError("A verified Supabase owner ID is required.")
     scenes = validate_film_plan(plan)
+    plan_id = str(plan.get("id") or "").strip()
+    if not plan_id:
+        raise FilmPipelineError("The creative plan ID is missing.")
+    existing = _rest("GET", f"/rest/v1/{_TABLE}?owner_id=eq.{quote(owner_id)}&plan_id=eq.{quote(plan_id)}&status=not.eq.failed&select=id,status,progress&limit=1")
+    if isinstance(existing, list) and existing:
+        return {"id": existing[0]["id"], "status": existing[0]["status"], "progress": existing[0].get("progress", 0), "reused": True}
     job_id = str(uuid.uuid4())
     title = str((plan.get("plan") or plan).get("title") or "FMStar Film")[:180]
     row = {
         "id": job_id,
         "owner_id": owner_id,
+        "plan_id": plan_id,
         "status": "queued",
         "stage": "queued",
         "progress": 0,
@@ -412,7 +419,7 @@ def _render_job(job_id: str) -> None:
             )
             if verify.returncode != 0:
                 raise FilmPipelineError("Final MP4 failed full decode verification: " + verify.stderr[-800:])
-            _update_job(job_id, stage="upload", progress=92, scenes=completed_scenes)
+            _update_job(job_id, stage="upload", progress=92, scenes=scene_records)
             artifact = _upload_mp4(job, output)
             cost_values = [item.get("estimated_usd") for item in completed_scenes] + [music_meta.get("estimated_usd")]
             known_costs = [value for value in cost_values if isinstance(value, (int, float))]
