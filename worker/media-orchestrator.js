@@ -39,7 +39,7 @@ export async function generateMedia(env, input, kind) {
   if (!["music", "video"].includes(kind)) throw new Error("Unsupported media kind");
   const baseUrl = String(env.OMNIROUTE_URL || "").trim().replace(/\/+$/, "");
   const apiKey = String(env.OMNIROUTE_API_KEY || "").trim();
-  const model = String(kind === "music" ? env.OMNIROUTE_MUSIC_MODEL : env.OMNIROUTE_VIDEO_MODEL || "").trim();
+  const model = String((kind === "music" ? env.OMNIROUTE_MUSIC_MODEL : env.OMNIROUTE_VIDEO_MODEL) || "").trim();
   if (!baseUrl || !apiKey) throw new Error("OmniRoute URL/API key is not configured");
   if (!model || !model.includes("/") || model.toLowerCase() === "auto") {
     const error = new Error("Configure an OmniRoute provider-prefixed media model for " + kind);
