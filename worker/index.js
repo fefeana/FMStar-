@@ -606,6 +606,10 @@ async function handleFilmSubmit(request, env) {
   if (!env.FMSTAR_RENDER_URL || !env.FMSTAR_RENDER_TOKEN) {
     return errorResponse("The film renderer is not configured yet.", 503);
   }
+  let limit;
+  try { limit = await checkRateLimit(request, env); }
+  catch (error) { return errorResponse(error.message || "Rate limiter unavailable", 503); }
+  if (!limit.allowed) return json({ ok: false, error: "Rate limit exceeded" }, 429);
   let input;
   try { input = await request.json(); }
   catch { return errorResponse("Request body must be valid JSON", 400); }
@@ -650,7 +654,7 @@ async function handleFilmStatus(request, jobId, env) {
       env,
       "fmstar_film_jobs?id=eq." + encodeURIComponent(jobId) +
         "&owner_id=eq." + encodeURIComponent(auth.userId) +
-        "&select=id,status,stage,progress,title,scenes,artifact,error_message,created_at,updated_at&limit=1",
+        "&select=id,status,stage,progress,title,scenes,music,cost,artifact,error_message,created_at,updated_at&limit=1",
       { method: "GET", prefer: "return=minimal" }
     );
     const job = Array.isArray(rows) ? rows[0] : null;
