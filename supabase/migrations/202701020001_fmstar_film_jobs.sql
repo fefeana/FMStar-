@@ -2,6 +2,7 @@
 create table if not exists public.fmstar_film_jobs (
   id uuid primary key,
   owner_id uuid not null references auth.users(id) on delete cascade,
+  plan_id text not null,
   status text not null default 'queued'
     check (status in ('queued', 'processing', 'completed', 'failed')),
   stage text not null default 'queued',
@@ -16,6 +17,10 @@ create table if not exists public.fmstar_film_jobs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+create unique index if not exists fmstar_film_jobs_owner_plan_active_idx
+  on public.fmstar_film_jobs (owner_id, plan_id)
+  where status <> 'failed';
 
 create index if not exists fmstar_film_jobs_owner_created_idx
   on public.fmstar_film_jobs (owner_id, created_at desc);
