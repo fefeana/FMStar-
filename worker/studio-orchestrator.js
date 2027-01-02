@@ -80,7 +80,7 @@ function safeString(value, maxLength, fallback = "") {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : fallback;
 }
 
-export async function createStudioPlan(env, input) {
+export async function createStudioPlan(env, input, ownerId = null) {
   const baseUrl = safeString(env.OMNIROUTE_URL, 500).replace(/\/+$/, "");
   if (!baseUrl || !env.OMNIROUTE_API_KEY) {
     throw new Error("OmniRoute URL or API key is not configured");
@@ -144,6 +144,7 @@ export async function createStudioPlan(env, input) {
   const createdAt = new Date().toISOString();
   const manifest = {
     id,
+    owner_id: ownerId,
     status: "planned",
     created_at: createdAt,
     updated_at: createdAt,
