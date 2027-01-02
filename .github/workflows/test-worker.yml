@@ -18,6 +18,29 @@ jobs:
           echo "" >> results/health.txt
           echo "--- GET / ---" >> results/health.txt
           curl -sS -w "\nHTTP: %{http_code}\n" "https://fmstar-claude.samanatalie3.workers.dev/" >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
+      - name: Test Poetry Generation
+        run: |
+          echo "" >> results/health.txt
+          echo "--- POST /api/v1/studio/generate (قصيدة) ---" >> results/health.txt
+          curl -sS -w "\nHTTP: %{http_code}\n" \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d '{"tool":"قصيدة","prompt":"شعر عن الأمل","dialect":"الفصحى","verses":4}' \
+            "https://fmstar-claude.samanatalie3.workers.dev/api/v1/studio/generate" \
+            >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
+      - name: Poll Task Status
+        run: |
+          TASK_ID=$(grep -oE '"task_id":"[^"]+"' results/health.txt | head -1 | cut -d'"' -f4)
+          if [ -n "$TASK_ID" ]; then
+            echo "" >> results/health.txt
+            echo "--- Polling task: $TASK_ID ---" >> results/health.txt
+            sleep 15
+            curl -sS -w "\nHTTP: %{http_code}\n" \
+              "https://fmstar-claude.samanatalie3.workers.dev/api/v1/tasks/$TASK_ID" \
+              >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
+          else
+            echo "no task_id found" >> results/health.txt
+          fi
       - name: Commit results
         run: |
           git config user.name "FMStar Bot"
