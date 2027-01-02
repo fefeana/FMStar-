@@ -6,7 +6,7 @@
   const saved = (window.localStorage && localStorage.getItem("FMSTAR_API_BASE_URL")) || "";
   const host = window.location.hostname || "";
   const isLocalOrSameHost = ["localhost", "127.0.0.1", "fmstar-ai-studio.onrender.com"].includes(host);
-  const resolvedBase = window.FMSTAR_API_BASE_URL || window.API_BASE_URL || saved || (isLocalOrSameHost ? "" : "https://fmstar-ai-studio.onrender.com");
+  const resolvedBase = window.FMSTAR_API_BASE_URL || window.API_BASE_URL || saved || (isLocalOrSameHost ? "" : "https://fmstar-claude.samanatalie3.workers.dev");
   window.FMSTAR_API_BASE_URL = resolvedBase;
   window.API_BASE_URL = resolvedBase;
   window.fmstarApiUrl = function(endpointPath) {
