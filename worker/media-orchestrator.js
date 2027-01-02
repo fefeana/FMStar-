@@ -72,7 +72,6 @@ async function generateLyrics(env, input, apiKey, baseUrl) {
     const error = new Error("OmniRoute lyrics " + response.status + ": " + detail);
     error.status = response.status;
     error.code = classifyMediaFailure(response.status);
-    if (lyrics) error.lyrics = lyrics;
     throw error;
   }
   const payload = await response.json();
