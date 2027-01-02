@@ -7,6 +7,7 @@ generation call on its own.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -107,10 +108,11 @@ def _rest(method: str, path: str, *, json_body: Any = None, headers: dict[str, s
         raise FilmPipelineError("Render service needs SUPABASE_URL and SUPABASE_SERVICE_KEY.")
     base_headers = {
         "apikey": cfg["supabase_key"],
-        "Authorization": "Bearer " + cfg["supabase_key"],
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
+    if not cfg["supabase_key"].startswith("sb_secret_"):
+        base_headers["Authorization"] = "Bearer " + cfg["supabase_key"]
     base_headers.update(headers or {})
     response = _SESSION.request(
         method, cfg["supabase_url"] + path,
@@ -235,6 +237,26 @@ def _generate_lyrics(prompt: str, dialect: str, mood: str) -> str:
     return text.strip()[:12000]
 
 
+def _save_media(payload: dict[str, Any], kind: str, target: Path) -> None:
+    url = extract_media_url(payload, kind)
+    if url:
+        _download(url, target, kind)
+        return
+    data = payload.get("data", [{}])
+    first = data[0] if isinstance(data, list) and data else {}
+    encoded = (first.get("b64_json") if isinstance(first, dict) else None) or payload.get("b64_json")
+    if isinstance(encoded, str) and encoded:
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except Exception as exc:
+            raise FilmPipelineError("Provider returned invalid base64 media.") from exc
+        if len(raw) < 1024 or len(raw) > _MAX_DOWNLOAD_BYTES:
+            raise FilmPipelineError("Provider base64 media is empty or exceeds the 300 MB safety limit.")
+        target.write_bytes(raw)
+        return
+    raise FilmPipelineError(f"{kind} provider did not return a downloadable URL or base64 artifact; asynchronous jobs are not yet supported.")
+
+
 def _generate_music(prompt: str, plan: dict[str, Any], target: Path) -> dict[str, Any]:
     cfg = _config()
     if not cfg["music_model"]:
@@ -252,10 +274,7 @@ def _generate_music(prompt: str, plan: dict[str, Any], target: Path) -> dict[str
         "instrumental": False,
         "is_instrumental": False,
     })
-    url = extract_media_url(payload, "audio")
-    if not url:
-        raise FilmPipelineError("Music provider did not return a downloadable audio URL; asynchronous provider jobs are not yet supported.")
-    _download(url, target, "audio")
+    _save_media(payload, "audio", target)
     return {"lyrics": lyrics, "source": "OmniRoute", "model": cfg["music_model"]}
 
 
@@ -281,13 +300,12 @@ def _generate_scene(scene: dict[str, Any], plan: dict[str, Any], target: Path) -
         "prompt": prompt,
         "duration": int(scene["duration_seconds"]),
     })
-    url = extract_media_url(payload, "video")
-    if not url:
+    try:
+        _save_media(payload, "video", target)
+    except FilmPipelineError as exc:
         raise FilmPipelineError(
-            f"Scene {scene['scene_number']}: provider did not return a downloadable video URL. "
-            "This OmniRoute/provider response is asynchronous and needs its documented polling contract."
-        )
-    _download(url, target, "video")
+            f"Scene {scene['scene_number']}: {exc} OmniRoute/provider asynchronous polling must be configured before this provider can be used."
+        ) from exc
     return {"scene_number": scene["scene_number"], "source": "OmniRoute", "model": cfg["video_model"]}
 
 
@@ -297,10 +315,11 @@ def _upload_mp4(job: dict[str, Any], file_path: Path) -> dict[str, Any]:
     object_path = f"{job['owner_id']}/{job['id']}/final.mp4"
     headers = {
         "apikey": cfg["supabase_key"],
-        "Authorization": "Bearer " + cfg["supabase_key"],
         "Content-Type": "video/mp4",
         "x-upsert": "true",
     }
+    if not cfg["supabase_key"].startswith("sb_secret_"):
+        headers["Authorization"] = "Bearer " + cfg["supabase_key"]
     with file_path.open("rb") as source:
         response = _SESSION.post(
             f"{cfg['supabase_url']}/storage/v1/object/{quote(bucket)}/{quote(object_path, safe='/')}",
@@ -311,7 +330,7 @@ def _upload_mp4(job: dict[str, Any], file_path: Path) -> dict[str, Any]:
     signed = _SESSION.post(
         f"{cfg['supabase_url']}/storage/v1/object/sign/{quote(bucket)}/{quote(object_path, safe='/')}",
         json={"expiresIn": 604800},
-        headers={"apikey": cfg["supabase_key"], "Authorization": "Bearer " + cfg["supabase_key"]},
+        headers={"apikey": cfg["supabase_key"], **({"Authorization": "Bearer " + cfg["supabase_key"]} if not cfg["supabase_key"].startswith("sb_secret_") else {})},
         timeout=(10, 45),
     )
     if not signed.ok:
