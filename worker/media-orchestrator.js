@@ -1,8 +1,7 @@
 /**
  * Real media calls for FMStar through OmniRoute.
- * Model IDs are operator-configured because OmniRoute's media routes require
- * provider-prefixed IDs. Provider credentials, quotas and budget decisions stay
- * inside OmniRoute; FMStar never retries against another provider.
+ * OmniRoute owns model/combo execution, provider credentials, budgets and quotas.
+ * FMStar never fans out or silently switches to another provider.
  */
 export function classifyMediaFailure(status) {
   if (status === 402) return "budget_blocked";
@@ -36,6 +35,63 @@ export function extractMediaResult(payload, kind) {
   return { state: "invalid_provider_response", artifact: null, provider_job_id: null };
 }
 
+async function generateLyrics(env, input, apiKey, baseUrl) {
+  const dialect = typeof input.dialect === "string" ? input.dialect.slice(0, 80) : "العربية الفصحى";
+  const mood = typeof input.mood === "string" ? input.mood.slice(0, 120) : "سينمائي";
+  const response = await fetch(baseUrl + "/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + apiKey,
+      "Idempotency-Key": "fmstar-lyrics-" + crypto.randomUUID()
+    },
+    body: JSON.stringify({
+      model: "auto",
+      temperature: 0.8,
+      messages: [
+        {
+          role: "system",
+          content: [
+            "أنت كاتب أغانٍ عربي محترف.",
+            "اكتب كلمات أغنية أصلية قابلة للغناء، لا تقتبس من أعمال معروفة.",
+            "التزم باللهجة المطلوبة والمزاج الموسيقي.",
+            "استخدم بنية واضحة: مقطع أول، لازمة، مقطع ثانٍ، جسر، ولازمة ختامية.",
+            "أخرج الكلمات فقط دون شرح أو عناوين تقنية."
+          ].join("\n")
+        },
+        {
+          role: "user",
+          content: "الفكرة: " + String(input.prompt || "").slice(0, 5000) +
+            "\nاللهجة: " + dialect + "\nالمزاج: " + mood
+        }
+      ]
+    })
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 600);
+    const error = new Error("OmniRoute lyrics " + response.status + ": " + detail);
+    error.status = response.status;
+    error.code = classifyMediaFailure(response.status);
+    throw error;
+  }
+  const payload = await response.json();
+  const lyrics = payload?.choices?.[0]?.message?.content;
+  if (typeof lyrics !== "string" || !lyrics.trim()) {
+    const error = new Error("OmniRoute returned empty song lyrics");
+    error.status = 502;
+    error.code = "invalid_lyrics_response";
+    throw error;
+  }
+  return {
+    text: lyrics.trim().slice(0, 12000),
+    model: response.headers.get("X-OmniRoute-Model") || payload?.model || "auto",
+    provider: response.headers.get("X-OmniRoute-Provider") || null,
+    cost: response.headers.has("X-OmniRoute-Response-Cost")
+      ? Number(response.headers.get("X-OmniRoute-Response-Cost"))
+      : null
+  };
+}
+
 export async function generateMedia(env, input, kind) {
   if (!["music", "video"].includes(kind)) throw new Error("Unsupported media kind");
   const baseUrl = String(env.OMNIROUTE_URL || "").trim().replace(/\/+$/, "");
@@ -56,11 +112,28 @@ export async function generateMedia(env, input, kind) {
     throw error;
   }
 
-  const body = { model, prompt };
+  let lyrics = null;
+  let lyricsMeta = null;
+  const instrumental = kind === "music" && Boolean(input.instrumental);
+  if (kind === "music" && !instrumental) {
+    if (typeof input.lyrics === "string" && input.lyrics.trim()) {
+      lyrics = input.lyrics.trim().slice(0, 12000);
+    } else {
+      lyricsMeta = await generateLyrics(env, input, apiKey, baseUrl);
+      lyrics = lyricsMeta.text;
+    }
+  }
+
+  const musicPrompt = kind === "music" && lyrics
+    ? prompt + "\n\nكلمات الأغنية — استخدمها في الغناء ولا تستبدلها:\n" + lyrics
+    : prompt;
+  const body = { model, prompt: musicPrompt };
   if (kind === "music") {
     const duration = Number(input.duration_seconds);
     if (Number.isFinite(duration)) body.duration = Math.min(300, Math.max(5, Math.round(duration)));
-    body.instrumental = Boolean(input.instrumental);
+    body.instrumental = instrumental;
+    body.is_instrumental = instrumental;
+    if (lyrics) body.lyrics = lyrics;
   }
 
   const started = Date.now();
@@ -91,6 +164,13 @@ export async function generateMedia(env, input, kind) {
     throw error;
   }
 
+  const mediaCost = response.headers.has("X-OmniRoute-Response-Cost")
+    ? Number(response.headers.get("X-OmniRoute-Response-Cost"))
+    : null;
+  const totalCost = kind === "music" && lyricsMeta
+    ? (mediaCost !== null && lyricsMeta.cost !== null ? mediaCost + lyricsMeta.cost : null)
+    : mediaCost;
+
   return {
     id: crypto.randomUUID(),
     kind,
@@ -98,6 +178,11 @@ export async function generateMedia(env, input, kind) {
     created_at: new Date().toISOString(),
     provider_job_id: result.provider_job_id,
     artifact: result.artifact,
+    lyrics,
+    lyrics_routing: lyricsMeta ? {
+      model: lyricsMeta.model,
+      provider: lyricsMeta.provider
+    } : null,
     routing: {
       model: response.headers.get("X-OmniRoute-Model") || model,
       provider: response.headers.get("X-OmniRoute-Provider") || null,
@@ -106,14 +191,14 @@ export async function generateMedia(env, input, kind) {
       latency_ms: Number(response.headers.get("X-OmniRoute-Latency-Ms")) || Date.now() - started
     },
     cost: {
-      estimated_usd: response.headers.has("X-OmniRoute-Response-Cost")
-        ? Number(response.headers.get("X-OmniRoute-Response-Cost"))
-        : null,
+      estimated_usd: totalCost,
+      media_estimated_usd: mediaCost,
+      lyrics_estimated_usd: lyricsMeta?.cost ?? null,
       source: "OmniRoute response headers",
       warning: "Missing or zero telemetry is not proof of free usage. OmniRoute's configured budget and provider quota are authoritative."
     },
     note: result.state === "provider_pending"
       ? "The provider accepted the request. Polling is not exposed until this OmniRoute deployment documents a provider-specific status contract."
-      : "Provider returned a media artifact reference. The file has not yet been downloaded, decoded, or verified for final export."
+      : "Provider returned a media artifact reference. The file has not yet been downloaded, decoded, or verified for final export. Vocal support depends on the selected OmniRoute model/combo."
   };
 }
