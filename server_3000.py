@@ -1052,6 +1052,13 @@ class FMStarHandler(http.server.SimpleHTTPRequestHandler):
             pass
 
     def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/v1/studio/render/heartbeat":
+            if not internal_token_valid(self.headers.get("X-FMStar-Render-Token", "")):
+                self._send_json(401, {"ok": False, "error": "Unauthorized renderer heartbeat"})
+            else:
+                self._send_json(200, {"ok": True, "service": "fmstar-film-renderer"})
+            return
         try:
             parsed = urllib.parse.urlparse(self.path)
             path_only = parsed.path
