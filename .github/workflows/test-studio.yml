@@ -6,6 +6,11 @@ on:
     paths:
       - "worker/**"
       - "tests/**"
+      - "server_3000.py"
+      - "fmstar_film_pipeline.py"
+      - "requirements.txt"
+      - "render.yaml"
+      - "supabase/migrations/**"
       - "package.json"
       - ".github/workflows/test-studio.yml"
   pull_request:
@@ -19,6 +24,19 @@ permissions:
   contents: read
 
 jobs:
+  python-film-pipeline-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pipeline test dependencies
+        run: python -m pip install requests imageio-ffmpeg
+      - name: Compile backend modules
+        run: python -m py_compile server_3000.py fmstar_film_pipeline.py
+      - name: Run film pipeline tests
+        run: python -m unittest discover -s tests -p "test_fmstar_film_pipeline.py"
   studio-unit-tests:
     runs-on: ubuntu-latest
     steps:
