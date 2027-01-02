@@ -1,4 +1,4 @@
-=== Sat Jan  2 03:47:03 UTC 2027 ===
+=== Sat Jan  2 03:48:12 UTC 2027 ===
 --- GET /health ---
 {"ok":true,"service":"fmstar-worker","config":{"supabase_url":true,"supabase_key":true,"omniroute_url":true,"omniroute_key":true,"kv":true}}
 HTTP: 200
