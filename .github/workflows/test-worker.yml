@@ -28,6 +28,21 @@ jobs:
             -d '{"tool":"قصيدة","prompt":"شعر عن الأمل","dialect":"الفصحى","verses":4}' \
             "https://fmstar-claude.samanatalie3.workers.dev/api/v1/studio/generate" \
             >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
+      - name: Test Supabase Direct
+        run: |
+          echo "" >> results/health.txt
+          echo "--- DNS Lookup Supabase ---" >> results/health.txt
+          nslookup aweubakanfgmmbrcedir.supabase.co >> results/health.txt 2>&1 || echo DNS_FAILED >> results/health.txt
+          echo "--- Direct curl Supabase REST ---" >> results/health.txt
+          curl -sS -w "\\nHTTP: %{http_code}\\n" \
+            "https://aweubakanfgmmbrcedir.supabase.co/rest/v1/" \
+            >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
+          echo "--- Test with SUPABASE_SERVICE_KEY ---" >> results/health.txt
+          curl -sS -w "\\nHTTP: %{http_code}\\n" \
+            -H "apikey: ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            -H "Authorization: Bearer ${{ secrets.SUPABASE_SERVICE_KEY }}" \
+            "https://aweubakanfgmmbrcedir.supabase.co/rest/v1/fmstar_tasks?select=id&limit=1" \
+            >> results/health.txt 2>&1 || echo CURL_FAILED >> results/health.txt
       - name: Poll Task Status
         run: |
           TASK_ID=$(grep -oE '"task_id":"[^"]+"' results/health.txt | head -1 | cut -d'"' -f4)
