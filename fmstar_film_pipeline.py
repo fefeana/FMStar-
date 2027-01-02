@@ -368,6 +368,7 @@ def _render_job(job_id: str) -> None:
     raw_plan = plan.get("plan") if isinstance(plan.get("plan"), dict) else plan
     prompt = str(raw_plan.get("logline") or raw_plan.get("title") or "FMStar cinematic film")
     completed_scenes = []
+    scene_records = [{"scene_number": s["scene_number"], "status": "queued"} for s in scenes]
     try:
         _update_job(job_id, status="processing", stage="music", progress=2, error_message=None)
         with tempfile.TemporaryDirectory(prefix="fmstar-film-") as temp_dir:
@@ -393,8 +394,9 @@ def _render_job(job_id: str) -> None:
                     raise FilmPipelineError(f"FFmpeg could not normalize scene {index}: {run.stderr[-500:]}")
                 normalized.append(normalized_path)
                 completed_scenes.append(scene_meta)
+                scene_records[index - 1] = scene_meta
                 progress = 10 + int(75 * index / len(scenes))
-                _update_job(job_id, stage="video_scenes", progress=progress, scenes=completed_scenes)
+                _update_job(job_id, stage="video_scenes", progress=progress, scenes=scene_records)
             concat_file = work / "concat.txt"
             concat_file.write_text("".join("file '" + str(path).replace("'", "'\\''") + "'\n" for path in normalized), encoding="utf-8")
             output = work / "fmstar-final.mp4"
@@ -402,6 +404,8 @@ def _render_job(job_id: str) -> None:
             mux = subprocess.run(mux_command, capture_output=True, text=True, timeout=900)
             if mux.returncode != 0 or not output.exists() or output.stat().st_size < 100_000:
                 raise FilmPipelineError("FFmpeg final mux failed: " + mux.stderr[-800:])
+            if output.stat().st_size > 50 * 1024 * 1024:
+                raise FilmPipelineError("The final MP4 exceeds the 50 MB upload limit. Reduce the film duration or scene complexity and generate again.")
             verify = subprocess.run(
                 [ffmpeg, "-v", "error", "-i", str(output), "-f", "null", "-"],
                 capture_output=True, text=True, timeout=900,
@@ -421,7 +425,7 @@ def _render_job(job_id: str) -> None:
                 error_message=None,
             )
     except Exception as exc:
-        _update_job(job_id, status="failed", stage="failed", progress=0 if not completed_scenes else 10 + int(75 * len(completed_scenes) / len(scenes)), scenes=completed_scenes, error_message=str(exc)[:1000])
+        _update_job(job_id, status="failed", stage="failed", progress=0 if not completed_scenes else 10 + int(75 * len(completed_scenes) / len(scenes)), scenes=scene_records, error_message=str(exc)[:1000])
 
 
 def _claim_next_job() -> dict[str, Any] | None:
