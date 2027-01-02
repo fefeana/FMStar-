@@ -445,18 +445,26 @@ async function handleStudioCapabilities(env) {
     return errorResponse("OmniRoute is not configured", 503);
   }
   try {
-    const response = await fetch(baseUrl + "/v1/models", {
-      headers: { Authorization: "Bearer " + env.OMNIROUTE_API_KEY }
-    });
-    if (!response.ok) {
+    const headers = { Authorization: "Bearer " + env.OMNIROUTE_API_KEY };
+    const [modelsResponse, musicResponse, videoResponse] = await Promise.all([
+      fetch(baseUrl + "/v1/models", { headers }),
+      fetch(baseUrl + "/v1/music/generations", { headers }),
+      fetch(baseUrl + "/v1/videos/generations", { headers })
+    ]);
+    const failed = [modelsResponse, musicResponse, videoResponse].find((response) => !response.ok);
+    if (failed) {
       return json({
         ok: false,
         error: "OmniRoute model catalog unavailable",
-        upstream_status: response.status
-      }, response.status === 429 ? 429 : 502);
+        upstream_status: failed.status
+      }, failed.status === 429 ? 429 : 502);
     }
-    const payload = await response.json();
-    const models = Array.isArray(payload.data) ? payload.data : [];
+    const [modelsPayload, musicPayload, videoPayload] = await Promise.all([
+      modelsResponse.json(), musicResponse.json(), videoResponse.json()
+    ]);
+    const models = Array.isArray(modelsPayload.data) ? modelsPayload.data : [];
+    const musicModels = Array.isArray(musicPayload.data) ? musicPayload.data : [];
+    const videoModels = Array.isArray(videoPayload.data) ? videoPayload.data : [];
     return json({
       ok: true,
       gateway: "OmniRoute",
@@ -469,23 +477,27 @@ async function handleStudioCapabilities(env) {
           owned_by: model.owned_by || null
         }))
       },
+      media_catalogs: {
+        music: musicModels.map((model) => ({ id: model.id, name: model.name || model.id, owned_by: model.owned_by || null })),
+        video: videoModels.map((model) => ({ id: model.id, name: model.name || model.id, owned_by: model.owned_by || null }))
+      },
+      configured_routes: {
+        music_model: env.OMNIROUTE_MUSIC_MODEL || null,
+        music_model_available: musicModels.some((model) => model.id === env.OMNIROUTE_MUSIC_MODEL),
+        video_model: env.OMNIROUTE_VIDEO_MODEL || null,
+        video_model_available: videoModels.some((model) => model.id === env.OMNIROUTE_VIDEO_MODEL)
+      },
       routing_policy: {
         provider_selection: "delegated_to_omniroute",
         quota_and_budget_enforcement: "delegated_to_omniroute",
         per_video_approval_required: false,
-        note: "The model catalog does not expose a guaranteed remaining quota or prove that every media provider is enabled."
-      },
-      media_routes: {
-        music: { path: "/v1/music/generations", configured_model: Boolean(env.OMNIROUTE_MUSIC_MODEL) },
-        video: { path: "/v1/videos/generations", configured_model: Boolean(env.OMNIROUTE_VIDEO_MODEL) },
-        availability: "model variables must be configured; provider entitlement is verified only by OmniRoute at request time"
+        note: "Specialty catalogs list enabled model routes; remaining quota and budget are enforced at request time by OmniRoute."
       }
     });
   } catch {
-    return errorResponse("Could not reach OmniRoute model catalog", 503);
+    return errorResponse("Could not reach OmniRoute model catalogs", 503);
   }
 }
-
 
 async function handleStudioMedia(request, env, kind) {
   if (request.method !== "POST") return errorResponse("Method not allowed", 405);
