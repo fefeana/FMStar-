@@ -557,7 +557,7 @@ async function handleStudioMedia(request, env, kind) {
     return errorResponse("prompt is required", 400);
   }
   if (input.prompt.length > 6000) return errorResponse("prompt is too long", 413);
-  if (input.image_url && (typeof input.image_url !== "string" || !/^https:\/\/\//i.test(input.image_url))) {
+  if (input.image_url && (typeof input.image_url !== "string" || !/^https:\/\//i.test(input.image_url))) {
     return errorResponse("image_url must be an HTTPS URL", 400);
   }
 
