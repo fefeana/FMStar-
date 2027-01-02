@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "python3 server_3000.py",
     "start": "python3 server_3000.py",
-    "build": "echo 'Build OK'"
+    "build": "echo 'Build OK'",
+    "test:studio": "node --test tests/studio-orchestrator.test.mjs"
   }
 }
