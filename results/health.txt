@@ -1,4 +1,4 @@
-=== Sat Jan  2 01:37:41 UTC 2027 ===
+=== Sat Jan  2 01:48:17 UTC 2027 ===
 --- GET /health ---
 {"ok":true,"service":"fmstar-worker","config":{"supabase_url":true,"supabase_key":true,"omniroute_url":true,"omniroute_key":true,"kv":true}}
 HTTP: 200
@@ -10,4 +10,22 @@ HTTP: 404
 --- POST /api/v1/studio/generate (قصيدة) ---
 {"ok":false,"error":"Supabase HTTP 530: error code: 1016\n"}
 HTTP: 500
+
+--- DNS Lookup Supabase ---
+Server:		127.0.0.53
+Address:	127.0.0.53#53
+
+** server can't find aweubakanfgmmbrcedir.supabase.co: NXDOMAIN
+
+DNS_FAILED
+--- Direct curl Supabase REST ---
+curl: (6) Could not resolve host: aweubakanfgmmbrcedir.supabase.co
+
+HTTP: 000
+CURL_FAILED
+--- Test with SUPABASE_SERVICE_KEY ---
+curl: (6) Could not resolve host: aweubakanfgmmbrcedir.supabase.co
+
+HTTP: 000
+CURL_FAILED
 no task_id found
