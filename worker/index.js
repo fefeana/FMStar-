@@ -534,7 +534,12 @@ async function handleStudioMedia(request, env, kind) {
         source: job.artifact.source,
         delivery: "base64_returned_once"
       } : job.artifact };
-      await env.FMSTAR_KV.put("fmstar:media-job:" + job.id, JSON.stringify(stored), { expirationTtl: 60 * 60 * 24 * 7 });
+      try {
+        await env.FMSTAR_KV.put("fmstar:media-job:" + job.id, JSON.stringify(stored), { expirationTtl: 60 * 60 * 24 * 7 });
+      } catch {
+        // Upstream generation may already have incurred cost; avoid a retry-looking 5xx.
+        job.persistence_warning = "Media was returned, but job metadata could not be persisted.";
+      }
     }
     return json({
       ok: true,
