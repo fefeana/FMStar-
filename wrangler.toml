@@ -8,6 +8,7 @@ id = "d6fc367f93e848c09a895b367f4001b3"
 
 [vars]
 SUPABASE_URL = "https://aweubakanfgmmbrcedir.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_NJoUqMLPw_uOWZSqmcjDDA_p-SWHkGd"
 OMNIROUTE_URL = "https://omniroute-1fuz.onrender.com"
 HF_SPACE_URL = "placeholder"
 VIBEVOICE_SPACE_URL = "placeholder"
