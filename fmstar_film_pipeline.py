@@ -231,7 +231,7 @@ def _download(url: str, target: Path, expected: str) -> int:
 
 def _response_cost(headers: dict[str, str]) -> float | None:
     try:
-        return _response_cost(headers)
+        return float(headers["x-omniroute-response-cost"]) if headers.get("x-omniroute-response-cost") else None
     except (TypeError, ValueError):
         return None
 
