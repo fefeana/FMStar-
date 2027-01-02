@@ -117,3 +117,26 @@ npm run test:studio
 ```
 
 The GitHub Actions workflow `.github/workflows/test-studio.yml` runs the isolated unit tests on relevant pushes and pull requests.
+
+
+## Multi-scene film production pipeline
+
+The feature branch now includes a queued Render-side pipeline:
+
+1. The authenticated Worker accepts a previously created plan only when its Supabase user owns that plan.
+2. Render creates a durable row in `fmstar_film_jobs`; a single queue consumer processes jobs serially.
+3. OmniRoute generates original Arabic lyrics/music and one video request per storyboard scene, using only the configured music/video model IDs or combos. FMStar does not pick paid fallbacks or retry billable provider calls.
+4. Each scene is downloaded over HTTPS, normalized to 1280×720 H.264/30 fps, concatenated, and muxed with the generated soundtrack by bundled FFmpeg.
+5. The completed MP4 is fully decoded for verification, uploaded to the `fmstar-videos` Supabase Storage bucket, and returned as a seven-day signed download URL.
+6. The UI polls owner-scoped job status and displays progress, the final MP4, and the download link.
+
+### Required setup before enabling the pipeline
+
+- Apply `supabase/migrations/202701020001_fmstar_film_jobs.sql` manually after review. It creates the owner-scoped job table and creates the bucket only if it does not exist; it does not change an existing bucket's visibility.
+- Set on Render: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `FMSTAR_RENDER_TOKEN`, `OMNIROUTE_BASE_URL`, `OMNIROUTE_API_KEY`, `OMNIROUTE_MUSIC_MODEL`, and `OMNIROUTE_VIDEO_MODEL`. The render token must be a long random secret shared only with the Worker.
+- Set on Cloudflare Worker: `FMSTAR_RENDER_URL` to the actual Render backend URL and secret `FMSTAR_RENDER_TOKEN` to the same value configured on Render.
+- The Render web service needs to remain awake while a film is being rendered. The UI sends an authenticated heartbeat while polling; on the free service, keep the studio page open until completion.
+- The selected OmniRoute video provider must return a direct HTTPS video URL or base64 artifact synchronously. Provider-job polling is intentionally not guessed; an asynchronous-only response fails visibly until its documented polling contract is implemented.
+- Video generation, storage, and Render resource limits remain subject to the user's actual OmniRoute budgets, provider quotas, Supabase storage quota, and Render plan.
+
+No migration was applied, no secrets were changed, no media generation was invoked, and no Render or Cloudflare deployment was triggered by this code change.
