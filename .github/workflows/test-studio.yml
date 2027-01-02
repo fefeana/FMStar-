@@ -1,0 +1,30 @@
+name: Test FMStar Studio Orchestrator
+
+on:
+  push:
+    branches: [main, "feature/ai-studio-orchestrator-v1"]
+    paths:
+      - "worker/**"
+      - "tests/**"
+      - "package.json"
+      - ".github/workflows/test-studio.yml"
+  pull_request:
+    paths:
+      - "worker/**"
+      - "tests/**"
+      - "package.json"
+      - ".github/workflows/test-studio.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  studio-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run studio orchestration tests
+        run: npm run test:studio
