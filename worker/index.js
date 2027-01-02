@@ -424,6 +424,9 @@ async function verifyStudioUser(request, env) {
     if (!user || typeof user.id !== "string") {
       return { ok: false, status: 401, error: "Supabase Auth did not return a verified user." };
     }
+    if (user.is_anonymous === true) {
+      return { ok: false, status: 403, error: "Anonymous sessions cannot use paid studio generation." };
+    }
     return { ok: true, userId: user.id };
   } catch {
     return { ok: false, status: 503, error: "Could not verify your FMStar session with Supabase Auth." };
