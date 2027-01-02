@@ -469,7 +469,7 @@ async function handleStudioPlan(request, env) {
         : code === "provider_auth_blocked"
           ? "OmniRoute provider authentication needs attention."
           : String(error.message || "Studio planning failed").slice(0, 300);
-    return json({ ok: false, code, error: safeMessage, lyrics: typeof error.lyrics === "string" ? error.lyrics : null }, status >= 400 && status < 600 ? status : 502);
+    return json({ ok: false, code, error: safeMessage }, status >= 400 && status < 600 ? status : 502);
   }
 }
 
@@ -557,7 +557,7 @@ async function handleStudioMedia(request, env, kind) {
     return errorResponse("prompt is required", 400);
   }
   if (input.prompt.length > 6000) return errorResponse("prompt is too long", 413);
-  if (input.image_url && (typeof input.image_url !== "string" || !/^https:\\/\\//i.test(input.image_url))) {
+  if (input.image_url && (typeof input.image_url !== "string" || !/^https:\/\/\//i.test(input.image_url))) {
     return errorResponse("image_url must be an HTTPS URL", 400);
   }
 
@@ -594,7 +594,7 @@ async function handleStudioMedia(request, env, kind) {
         : code === "provider_auth_blocked"
           ? "مصادقة المزود داخل OmniRoute تحتاج إلى مراجعة."
           : String(error.message || "Media generation failed").slice(0, 300);
-    return json({ ok: false, code, error: safeMessage }, status >= 400 && status < 600 ? status : 502);
+    return json({ ok: false, code, error: safeMessage, lyrics: typeof error.lyrics === "string" ? error.lyrics : null }, status >= 400 && status < 600 ? status : 502);
   }
 }
 
