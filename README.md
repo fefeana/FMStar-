@@ -8,7 +8,7 @@
 - **OmniRoute**: بوابة الذكاء الاصطناعي الوحيدة لمهام النص والشعر والأغاني.
 - **Supabase**: تخزين مهام التوليد في `fmstar_tasks`.
 - **Cloudflare KV**: rate limiting عبر `FMSTAR_KV`.
-- **الفيديو/الموسيقى**: واجهات OmniRoute موثقة، لكن توليد الملفات الفعلية وربط مزودي الوسائط لم يكتمل بعد؛ تكامل HF القديم ما زال placeholder.
+- **الموسيقى والفيديو**: تمت إضافة استدعاءات فعلية إلى مساري OmniRoute للموسيقى والفيديو، مع إرجاع رابط/بيانات الملف أو حالة انتظار المزود. لا يزال تنزيل الملفات المستضافة، متابعة معرفات المزود، وتجميع عدة لقطات إلى MP4 نهائي غير مكتمل.
 - **AI Studio Orchestrator v1**: مخطط المخرج الإبداعي، ذاكرة الاستمرارية في KV، مراحل الإنتاج، وفحص أولي لبيانات ملفات الوسائط.
 
 ## روابط التشغيل
@@ -62,7 +62,7 @@ alias fmstar-log='git log --oneline -5'
 Supabase MCP مضبوط على المشروع الحالي وبوضع read-only كبداية. راجع صلاحيات كل خادم قبل تفعيل عمليات الكتابة. لا تحفظ الرموز في المستودع.
 
 ## متغيرات Cloudflare
-**Variables:** `SUPABASE_URL`, `OMNIROUTE_URL`, `HF_SPACE_URL` (placeholder حالياً).
+**Variables:** `SUPABASE_URL`, `OMNIROUTE_URL`, `OMNIROUTE_MUSIC_MODEL`, `OMNIROUTE_VIDEO_MODEL`. يجب أن تكون قيم نماذج الوسائط بصيغة provider/model وأن تشير إلى نماذج مفعّلة فعلياً في OmniRoute. أمثلة الوثائق ليست توصية بمزود مجاني.
 
 **Secrets:** `SUPABASE_SERVICE_KEY`, `OMNIROUTE_API_KEY`، و`HF_TOKEN` فقط إذا تطلب HF Space ذلك.
 
@@ -79,6 +79,11 @@ curl -X POST https://fmstar-claude.samanatalie3.workers.dev/api/v1/studio/genera
 
 المسارات:
 - `GET /health`
+- `POST /api/v1/studio/plan` — إنشاء الخطة الإبداعية.
+- `POST /api/v1/studio/music` — طلب توليد موسيقى فعلية.
+- `POST /api/v1/studio/video` — طلب توليد لقطة فيديو فعلية.
+- `GET /api/v1/studio/media/:id` — قراءة حالة الطلب المخزنة.
+- `GET /api/v1/studio/capabilities` — فحص كتالوج OmniRoute وحالة إعداد نماذج الوسائط.
 - `POST /api/v1/studio/generate`
 - `GET /api/v1/tasks/:id`
 - `POST /api/v1/bridge/run`
